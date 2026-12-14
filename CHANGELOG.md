@@ -8,6 +8,24 @@ pubspec.yaml. The release workflow puts the section at the top of the release
 notes, under "## Nieuw in deze versie" (tool/release_notes.dart), and a server
 of an older version shows it when it announces the update. -->
 
+## 0.11.0
+
+- Planner: Claude zet een eigen afspraak in je planner, zoals een toezicht
+  tijdens de examens of een vergadering, pas na jouw bevestiging. Dat kan op
+  een uur of voor hele dagen, met een lokaal van de school of een plaats die
+  je zelf typt, en met wat uitleg. Zet je de afspraak op privé, dan zien
+  anderen die jouw planner kunnen bekijken ze niet. Claude nodigt niemand
+  uit, en een lokaal wordt niet gereserveerd: de afspraak staat wel in de
+  planner van dat lokaal.
+- Claude verplaatst zo'n afspraak ook, geeft ze een andere naam, uitleg of
+  plaats, en zet ze in de prullenbak van je planner.
+- Planner: Claude zet ook een eigen to-do in je planner, vinkt ze af (of
+  weer aan) zonder bevestiging te vragen, past ze aan en zet ze in de
+  prullenbak. Je to-do's staan voortaan ook in wat Claude van je planner
+  toont, met of ze al af zijn.
+- Een planner waarin een plaats staat die iemand zelf typte, bijvoorbeeld de
+  planner van een lokaal, kon Claude niet altijd lezen. Dat werkt nu.
+
 ## 0.10.0
 
 - Berichten: Claude toont je eigen groepen uit "Mijn groepen" in je
