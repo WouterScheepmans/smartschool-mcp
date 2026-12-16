@@ -1126,10 +1126,45 @@ void main() {
           ),
           contains('dan schrijft het ze niet nog eens'),
           contains(
-            'Wat Claude nog niet kan: bijlagen toevoegen of aanpassen, een '
+            'Wat Claude nog niet kan: een bijlage van een notitie openen, een '
             'notitie voor meer leerlingen tegelijk, en een notitie aan iemand '
             'toewijzen.',
           ),
+        ),
+      );
+      // Attachments (#249): each file to add with its name and size, and
+      // each attachment that will be removed, before the user's yes; as the
+      // descriptions say.
+      expect(
+        add.description,
+        contains('for an attachment field each file with its name and size'),
+      );
+      expect(
+        tools['edit_lvs_note']!.description,
+        contains(
+          'for an attachment field each file to add with its name and size, '
+          'and each attachment that will be removed',
+        ),
+      );
+      expect(
+        section,
+        allOf(
+          contains(
+            'Claude toont eerst elk bestand dat het toevoegt, met zijn naam en '
+            'grootte, en elke bijlage die verdwijnt. **Pas als jij ja zegt, '
+            'past Claude de bijlagen aan.**',
+          ),
+          contains(
+            'Velden die je niet noemt, blijven zoals ze zijn; de bijlagen '
+            'ook, tenzij je vraagt er een toe te voegen of weg te halen.',
+          ),
+        ),
+      );
+      expect(
+        chatGptSection,
+        contains(
+          'ChatGPT toont eerst elk bestand van je pc dat het toevoegt, met '
+          'zijn naam en grootte, en elke bijlage die verdwijnt',
         ),
       );
       // Changing a note (#247): shown as it is and as it will be, after the

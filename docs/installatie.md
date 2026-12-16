@@ -84,7 +84,8 @@ Je vraagt het gewoon in een gesprek:
   verwijderen kan ook, als Smartschool je dat laat doen, maar voor altijd:
   het LVS heeft geen prullenbak. Claude schrijft alleen wat jij dicteert of
   goedkeurt, en pas nadat jij ja zei: wat erin staat, lezen je collega's.
-  Bijlagen toevoegen doe je zelf in Smartschool. Dat zet je aan met
+  Bestanden van je pc voegt Claude als bijlage toe, en een bijlage haalt het
+  weg als je dat vraagt. Dat zet je aan met
   **Leerlingvolgsysteem: notities schrijven**. Het staat standaard uit: lees
   eerst [Veiligheid en privacy](#8-veiligheid-en-privacy).
 
@@ -781,8 +782,17 @@ Smartschool-verbinding?" zegt in hoeveel categorieën dat kan.
   Daarna toont het de notitie zoals ze is en zoals ze wordt: de leerling, de
   categorie, de titel, elk veld dat verandert met wat er nu in staat en wat
   erin komt, de dag en of ze vertrouwelijk is. **Pas als jij ja zegt, past
-  Claude de notitie aan.** Velden die je niet noemt, en bijlagen, blijven
-  zoals ze zijn.
+  Claude de notitie aan.** Velden die je niet noemt, blijven zoals ze zijn;
+  de bijlagen ook, tenzij je vraagt er een toe te voegen of weg te halen.
+- "Voeg het verslag van het oudergesprek uit mijn map Documenten toe aan de
+  notitie over het gesprek met Jan, en haal de oude versie weg."
+  Een veld voor bijlagen neemt bestanden van je pc. Claude toont eerst elk
+  bestand dat het toevoegt, met zijn naam en grootte, en elke bijlage die
+  verdwijnt. **Pas als jij ja zegt, past Claude de bijlagen aan.** Een
+  bijlage die je laat weghalen, is weg uit de notitie. Een nieuwe notitie
+  kan ook meteen bestanden krijgen. Twee bestanden met dezelfde naam in één
+  veld, of een naam die Smartschool niet toelaat, weigert Claude voor het
+  iets verstuurt.
 - "Verwijder de notitie die ik vandaag per vergissing bij Jan Janssens
   schreef."
   Claude leest de notities van Jan, en toont de notitie die het zou
@@ -819,7 +829,7 @@ verwijdert het niets en leest het de notities eerst opnieuw. Ook het
 verwijderen stuurt Claude één keer: is het niet zeker of het doorging, dan
 leest het eerst de notities opnieuw.
 
-Wat Claude nog niet kan: bijlagen toevoegen of aanpassen, een notitie voor
+Wat Claude nog niet kan: een bijlage van een notitie openen, een notitie voor
 meer leerlingen tegelijk, en een notitie aan iemand toewijzen. Dat doe je
 zelf in Smartschool.
 

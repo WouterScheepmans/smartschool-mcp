@@ -19,6 +19,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:smartschool_mcp/src/lvs/lvs_note_writes.dart';
+import 'package:smartschool_mcp/src/uploads/local_files.dart';
 import 'package:test/test.dart';
 
 import 'support/fake_smartschool.dart';
@@ -153,9 +154,16 @@ void main() {
           contains(
             'show the user the note as it is now and as it will be: the '
             'pupil (name and class), the category, the title, each field '
-            'that changes with its label, its value now and its new value, '
-            'the day and whether the note is confidential; and only call '
-            'this tool after the user has explicitly said yes to that change',
+            'that changes with its label, its value now and its new value '
+            '(for an attachment field each file to add with its name and '
+            'size, and each attachment that will be removed, by name), the '
+            'day and whether the note is confidential; and only call this '
+            'tool after the user has explicitly said yes to that change',
+          ),
+          contains(
+            'The attachments of the field that keep leaves out are removed '
+            'from the note; an attachment field left out of fields keeps all '
+            'of its attachments.',
           ),
           contains('Right before the change the server reads the note again'),
           contains('Every change gives the note a new note_id'),
@@ -171,6 +179,33 @@ void main() {
           contains(lvsWritePrivacyRules),
         ]),
       );
+      // An attachment field takes {keep, add} (#249), the other fields as
+      // add_lvs_note takes them; not a list of paths.
+      final value =
+          ((edit.inputSchema.properties!['fields']! as Map)['items']
+                  as Map)['properties']['value']
+              as Map;
+      expect(
+        value['description'],
+        contains('The attachments of the field that keep leaves out are '),
+      );
+      expect((value['anyOf'] as List).last, {
+        'type': 'object',
+        'properties': {
+          'keep': {
+            'type': 'array',
+            'description': isA<String>(),
+            'items': {'type': 'integer', 'minimum': 1},
+          },
+          'add': {
+            'type': 'array',
+            'description': isA<String>(),
+            'items': {'type': 'string', 'minLength': 1},
+          },
+        },
+        'required': ['keep'],
+      });
+      expect(value['anyOf'], hasLength(4));
       final force = edit.inputSchema.properties!['force']!;
       expect(
         (force as Map)['description'],
@@ -374,6 +409,273 @@ void main() {
       );
     });
 
+    group('attachments (#249)', () {
+      late Directory files;
+      setUp(() async => files = await tempCache());
+
+      /// A file [name] with [content] in a temp folder of the test (in
+      /// [folder] under it, when given); returns its full path.
+      String file(
+        String name, {
+        String content = 'testbestand\n',
+        String? folder,
+      }) {
+        final dir = folder == null
+            ? files
+            : (Directory('${files.path}${Platform.pathSeparator}$folder')
+                ..createSync());
+        final path = '${dir.path}${Platform.pathSeparator}$name';
+        File(path).writeAsStringSync(content);
+        return path;
+      }
+
+      /// A change of [_note]'s attachment field with [value].
+      Map<String, Object?> attachments(Object? value) => change({
+        'fields': [
+          {'param_id': 900607, 'value': value},
+        ],
+      });
+
+      test('keep one, add one, remove the other: the file uploaded into the '
+          "field's directory, the one left out of keep sent to be deleted; "
+          'the answer counts them and names none', () async {
+        final added = file('testbestand.pdf', content: 'test 1\n');
+
+        final text = await harness.ok(
+          'edit_lvs_note',
+          attachments({
+            'keep': [900801],
+            'add': [added],
+          }),
+        );
+
+        expect(
+          text,
+          contains(
+            '(category_id 900411): the attachments of "Testveld" (param_id '
+            '900607): 1 kept, 1 added, 1 removed. $_newIdSentence',
+          ),
+        );
+        for (final name in ['testbestand', 'Testbijlage', 'Testverslag']) {
+          expect(text, isNot(contains(name)));
+        }
+        final edit = edited();
+        expect(jsonDecode(edit['variableData']!), _kept);
+        expect(jsonDecode(edit['filesToDelete']!), {
+          '900802': 'Testverslag.docx',
+        });
+        expect(harness.server.uploads.directories, {
+          _directory: [(name: 'testbestand.pdf', size: 7)],
+        });
+      });
+
+      test('keep all, add none: nothing deleted; keep none: every attachment '
+          'deleted', () async {
+        final kept = await harness.ok(
+          'edit_lvs_note',
+          attachments({
+            'keep': [900801, 900802],
+          }),
+        );
+        expect(kept, contains(': 2 kept, 0 added, 0 removed. '));
+        expect(edited()['filesToDelete'], '{}');
+
+        // The note was edited: it is under the id the edit gave it.
+        get().goneNotes.clear();
+        final removed = await harness.ok(
+          'edit_lvs_note',
+          attachments({'keep': <int>[]}),
+        );
+        expect(removed, contains(': 0 kept, 0 added, 2 removed. '));
+        expect(jsonDecode(get().editedNotes.last['filesToDelete']!), {
+          '900801': 'Testbijlage.pdf',
+          '900802': 'Testverslag.docx',
+        });
+        expect(harness.server.uploads.uploads, isEmpty);
+      });
+
+      test('with other changes: the answer names each', () async {
+        final text = await harness.ok(
+          'edit_lvs_note',
+          change({
+            'title': _title,
+            'fields': [
+              {'param_id': 900602, 'value': _text},
+              {
+                'param_id': 900607,
+                'value': {
+                  'keep': <int>[],
+                  'add': [file('testbestand.pdf')],
+                },
+              },
+            ],
+          }),
+        );
+
+        expect(
+          text,
+          contains(
+            ': the title, the field "Testveld" (param_id 900602), the '
+            'attachments of "Testveld" (param_id 900607): 0 kept, 1 added, 2 '
+            'removed. ',
+          ),
+        );
+      });
+
+      group('refused before anything is sent or uploaded', () {
+        tearDown(() {
+          expect(harness.server.uploads.uploads, isEmpty);
+        });
+
+        test('an attachment to keep that is not the note\'s there: the ids '
+            'it holds, no names', () async {
+          expect(
+            await refused(
+              attachments({
+                'keep': [900801, 900899],
+              }),
+            ),
+            'No note was changed. keep for "Testveld" (param_id 900607) holds '
+            'attachment_id 900899, which is not an attachment of the note '
+            'there. Its attachments there have attachment_id 900801, 900802. '
+            'Read the note again with read_lvs_notes, and take the '
+            'attachment_ids from there.',
+          );
+          expect(
+            await refused(
+              change({
+                'fields': [
+                  {
+                    'param_id': 900607,
+                    'value': {
+                      'keep': [900801],
+                    },
+                  },
+                ],
+              }, noteId: _confidential),
+            ),
+            'No note was changed. keep for "Testveld" (param_id 900607) holds '
+            'attachment_id 900801, which is not an attachment of the note '
+            'there. The note holds no attachments there. Read the note again '
+            'with read_lvs_notes, and take the attachment_ids from there.',
+          );
+        });
+
+        test('a missing file, a name Smartschool does not allow, two files '
+            'with the same name', () async {
+          final computer = LocalPaths(harness.session.source.platform).computer;
+          final missing = '${files.path}${Platform.pathSeparator}weg.pdf';
+          final hidden = file('.testbestand');
+          final same = file('testbestand.pdf', folder: 'a');
+          final sameAgain = file('testbestand.pdf', folder: 'b');
+
+          expect(
+            await refused(
+              attachments({
+                'keep': [900801, 900802],
+                'add': [missing],
+              }),
+            ),
+            'No note was changed. There is no file "$missing" on $computer '
+            '(any more): check the path. Nothing was sent.',
+          );
+          expect(
+            await refused(
+              attachments({
+                'keep': [900801],
+                'add': [hidden],
+              }),
+            ),
+            startsWith(
+              'No note was changed. Smartschool does not take a file named '
+              '".testbestand" ($hidden)',
+            ),
+          );
+          expect(
+            await refused(
+              attachments({
+                'keep': [900801, 900802],
+                'add': [same, sameAgain],
+              }),
+            ),
+            'No note was changed. add for "Testveld" (param_id 900607) holds '
+            'two files named "testbestand.pdf" ($same and $sameAgain), which '
+            'Smartschool would store under the same name: send one of them, '
+            'or rename one first. Nothing was sent.',
+          );
+        });
+
+        test('not {keep, add}, or no keep: what it takes, and that leaving it '
+            'out keeps the attachments', () async {
+          const takes =
+              'No note was changed. "Testveld" (param_id 900607) holds '
+              'attachments: edit_lvs_note takes {keep, add} for it, keep '
+              '(always given) the attachment_ids of the attachments that stay '
+              '(read_lvs_notes shows them) and add the full paths of files on ';
+          for (final value in <Object>[
+            'Testbijlage.pdf',
+            [900801],
+          ]) {
+            final text = await refused(attachments(value));
+            expect(text, startsWith(takes), reason: '$value');
+            expect(
+              text,
+              endsWith(
+                'Leave the field out of fields to keep all of its '
+                'attachments.',
+              ),
+            );
+          }
+          // keep is always given, as whole numbers: without it, an edit
+          // meant to add a file would remove every attachment.
+          for (final value in <Object>[
+            <String, Object?>{},
+            {
+              'add': [file('testbestand.pdf')],
+            },
+            {
+              'keep': ['Testbijlage.pdf'],
+            },
+          ]) {
+            expect(
+              await harness.error('edit_lvs_note', attachments(value)),
+              isNot(startsWith('No note was changed.')),
+              reason: 'refused by the schema: $value',
+            );
+          }
+          expect(get().editedNotes, isEmpty);
+        });
+      });
+
+      test('Smartschool does not take a file: nothing sent, the file named '
+          'in the answer, not in the log', () async {
+        harness.server.uploads.nextRefusals.add((500, 'Testfout'));
+
+        final (isError, text, log) = await harness.logged(
+          'edit_lvs_note',
+          attachments({
+            'keep': [900801, 900802],
+            'add': [file('testbestand.pdf')],
+          }),
+        );
+
+        expect(isError, isTrue);
+        expect(
+          text,
+          "No note was changed. Smartschool's upload step did not take the "
+          'file "testbestand.pdf" (HTTP 500), so the write was not sent. Try '
+          'again in a moment.',
+        );
+        expect(get().reads, isNot(contains(FakeLvsRead.noteEditorCheck)));
+        expect(get().editedNotes, isEmpty);
+        expect(
+          log,
+          contains('edit_lvs_note: SmartschoolAttachmentUploadError'),
+        );
+        expect(log, isNot(contains('testbestand')));
+      });
+    });
+
     group('refused before anything is sent', () {
       test('a note that is gone: the old id of a note edited since, or one '
           'the category does not list', () async {
@@ -499,20 +801,13 @@ void main() {
         );
       });
 
-      test('attachments, a heading, a param_id the category has not, a '
-          'value of the wrong type', () async {
+      test('a heading, a param_id the category has not, a value of the '
+          'wrong type', () async {
         Map<String, Object?> withField(int paramId, Object value) => change({
           'fields': [
             {'param_id': paramId, 'value': value},
           ],
         });
-        expect(
-          await refused(withField(900607, 'Testbijlage.pdf')),
-          'No note was changed. "Testveld" (param_id 900607) holds '
-          'attachments, which edit_lvs_note does not change: leave it out of '
-          'fields, and the note keeps its attachments there. Change them in '
-          'Smartschool itself.',
-        );
         expect(
           await refused(withField(900601, 'Testkop.')),
           startsWith(

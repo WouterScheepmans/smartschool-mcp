@@ -337,7 +337,8 @@ String _noteCategory(LvsNote note) {
 /// heading by its text; `label: value` for the others, a value of more lines
 /// under its label. The text the library gives ([LvsNoteField.value]) is
 /// already plain: a rich text with its lines, the chosen options, the day
-/// of a date, the names of attachments (nothing is downloaded). A type the
+/// of a date, the names of attachments, here with their ids (nothing is
+/// downloaded). A type the
 /// library does not know shows its value as the LVS gives it, and says so.
 List<String> formatLvsNoteField(LvsNoteField field) {
   final label = _oneLine(field.label).isEmpty
@@ -347,11 +348,13 @@ List<String> formatLvsNoteField(LvsNoteField field) {
     case LvsNoteFieldType.heading:
       return field.label.trim().isEmpty ? const [] : ['  $label (heading)'];
     case LvsNoteFieldType.attachment:
+      // Each with its id, which edit_lvs_note's keep takes (#249).
       if (field.attachments.isEmpty) return const [];
       final names = [
-        for (final attachment in field.attachments) _oneLine(attachment.name),
+        for (final attachment in field.attachments)
+          '${_label(attachment.name)} (attachment_id ${attachment.id})',
       ];
-      return ['  $label: ${names.join(', ')} (attachments, by name only)'];
+      return ['  $label: ${names.join(', ')} (attachments, not opened)'];
     case LvsNoteFieldType.date when field.date == null && field.hasValue:
       return [
         '  $label: "${_oneLine(field.value)}" (as the LVS gives it, no day)',

@@ -7,8 +7,8 @@
   Testsubcategorie (900411, which the account may write in for 1A) of Jan
   Janssens (900001 in 1A, 900101). Its notes' fields are those of
   templates/template.xml. Five notes, each with its rights: 900331 with a
-  value in every field (an attachment too) that the account may edit and
-  delete; 900332 of a colleague that it may not edit or delete; 900333,
+  value in every field (two attachments too, 900801 and 900802, for #249)
+  that the account may edit and delete; 900332 of a colleague that it may not edit or delete; 900333,
   confidential, that it may edit; 900334 with a value in the field of a
   type the library does not know (9); and 900335 without a title, its
   mandatory rich text empty. The tests of edit_lvs_note read and change
@@ -113,7 +113,7 @@
                     <type>6</type>
                     <val></val>
                     <title><![CDATA[Testveld]]></title>
-                    <optionValue><![CDATA[{"900801":{"fileName":"Testbijlage.pdf","fileMime":"application/pdf"}}]]></optionValue>
+                    <optionValue><![CDATA[{"900801":{"fileName":"Testbijlage.pdf","fileMime":"application/pdf"},"900802":{"fileName":"Testverslag.docx","fileMime":"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}}]]></optionValue>
                     <itemType>1</itemType>
                     <sortorder>7</sortorder>
                   </param>

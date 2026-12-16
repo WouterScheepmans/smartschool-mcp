@@ -1,6 +1,7 @@
 import 'package:dart_mcp/server.dart';
 import 'package:flutter_smartschool/flutter_smartschool.dart';
 
+import '../client_app.dart' show ServerPlatform;
 import '../log.dart';
 import '../messages/markdown_to_html.dart';
 import '../opt_in.dart';
@@ -9,6 +10,7 @@ import '../session.dart';
 import '../settings.dart';
 import '../tools/arguments.dart';
 import '../tools/server_tool.dart';
+import '../uploads/local_files.dart';
 import 'lvs_access.dart';
 import 'lvs_format.dart';
 
@@ -17,6 +19,8 @@ import 'lvs_format.dart';
 // "Leerlingvolgsysteem: notities schrijven" ([Setting.lvsWrite]), which is
 // offered only with "Leerlingvolgsysteem" on too; changing one, for
 // `edit_lvs_note` (#247); and deleting one, for `delete_lvs_note` (#248).
+// The files of a note's attachment fields (#249): added to a new note, and
+// kept, added or removed on an edit, by the library's upload step.
 // With the library's getCategoryRights, getNoteTemplate, addNote, editNote
 // and deleteNote (yvanvds/dartschool#259 to #262): the school's note
 // categories with the account's write rights, a category's fields, and the
@@ -45,9 +49,10 @@ const lvsWriteRights =
 /// `smartschool_status` ([OptInTools.caution]): what is written lands in a
 /// pupil's file, where colleagues read it.
 const lvsWriteCaution =
-    "Its tools write notes in pupils' files in the LVS, where colleagues read "
-    'them: turn it on only when the user, and their school, choose to let '
-    "the assistant write there. A note is written only after the user's "
+    "Its tools write, change and delete notes in pupils' files in the LVS, "
+    'where colleagues read them, and add or remove the files attached to a '
+    'note: turn it on only when the user, and their school, choose to let '
+    "the assistant write there. Each change is made only after the user's "
     'explicit yes to it. See the privacy section of the guide: '
     '$lvsPrivacyGuideUrl';
 
@@ -485,8 +490,8 @@ String formatLvsTemplateField(LvsTemplateField field) {
           '${_options(field)}',
     LvsNoteFieldType.date => 'a day, like 2030-10-01',
     LvsNoteFieldType.attachment =>
-      'attachments, which add_lvs_note cannot add: they are added in '
-          'Smartschool itself',
+      'files: add_lvs_note takes a list of their full paths, edit_lvs_note '
+          '{keep, add}',
     LvsNoteFieldType.unknown =>
       'a field of a type the server does not know (type ${field.typeCode}), '
           'which add_lvs_note cannot write',
@@ -542,8 +547,14 @@ String? _startsWith(LvsTemplateField field) {
 }
 
 /// The `fields` argument of the tools that write a note, with [description]:
-/// a list of `{param_id, value}` ([lvsFieldsArgument]).
-Schema lvsFieldsSchema({required String description}) => Schema.list(
+/// a list of `{param_id, value}` ([lvsFieldsArgument]). An attachment field
+/// (#249) takes the full paths of files on the computer the server runs on
+/// ([local]) for a new note, and `{keep, add}` for an [edit].
+Schema lvsFieldsSchema({
+  required String description,
+  required LocalPaths local,
+  bool edit = false,
+}) => Schema.list(
   description: description,
   items: Schema.object(
     properties: {
@@ -556,11 +567,41 @@ Schema lvsFieldsSchema({required String description}) => Schema.list(
             'A text (plain for a text field, Markdown for a rich text '
             'field); an option_id for a choice of one (radio buttons, a '
             'drop-down list); a list of option_ids for check boxes; a day '
-            'like 2030-10-01 for a date field.',
+            'like 2030-10-01 for a date field; '
+            '${edit ? '{keep, add} for an attachment field: keep (always '
+                      'given) the attachment_ids of the attachments that '
+                      'stay (as read_lvs_notes shows them), add the full '
+                      'paths of files on ${local.computer} to add, like '
+                      '${local.example('verslag.pdf')}. The attachments of '
+                      'the field that keep leaves out are removed; leave '
+                      'the field out to keep them all.' : 'a list of the full '
+                      'paths of files on ${local.computer} for an attachment '
+                      'field, like ${local.example('verslag.pdf')}.'}',
         anyOf: [
           Schema.string(),
           Schema.int(minimum: 1),
           Schema.list(items: Schema.int(minimum: 1)),
+          if (edit)
+            Schema.object(
+              properties: {
+                'keep': Schema.list(
+                  description:
+                      'The attachment_ids of the attachments of the field '
+                      'that stay; every other one is removed. Always given: '
+                      'an empty list removes them all.',
+                  items: Schema.int(minimum: 1),
+                ),
+                'add': Schema.list(
+                  description:
+                      'The full paths of the files to add, at most '
+                      '$maxLocalFiles. Default: none.',
+                  items: Schema.string(minLength: 1),
+                ),
+              },
+              required: ['keep'],
+            )
+          else
+            Schema.list(items: Schema.string(minLength: 1)),
         ],
       ),
     },
@@ -617,12 +658,24 @@ List<LvsFieldArgument> lvsFieldsArgument(Map<String, Object?> arguments) {
   return fields;
 }
 
+/// What a write does with the files of one attachment field (#249): the
+/// note's attachments to keep, by their id ([keep]; always empty for a new
+/// note), and the files to add ([add], checked by [checkLocalFiles]).
+typedef LvsAttachmentChange = ({List<int> keep, List<LocalFile> add});
+
 /// The values of a note's fields, by param_id, as the library writes them
-/// ([values]), and the param_ids of the fields they fill in ([filled]): a
-/// text that is not blank, an option, at least one check box, a day.
-/// [LvsFieldValue] prints no value, so whether check boxes tick any is kept
-/// here, for the mandatory fields ([checkLvsMandatoryFields]).
-typedef LvsFieldValues = ({Map<int, LvsFieldValue> values, Set<int> filled});
+/// ([values]), the param_ids of the fields they fill in ([filled]): a
+/// text that is not blank, an option, at least one check box, a day, a
+/// file; and what they do with the files of each attachment field
+/// ([attachments], by param_id). [LvsFieldValue] prints no value, so
+/// whether check boxes tick any is kept here, for the mandatory fields
+/// ([checkLvsMandatoryFields]), and the files, for the attachments to keep
+/// ([checkLvsNoteAfterEdit]) and the answers.
+typedef LvsFieldValues = ({
+  Map<int, LvsFieldValue> values,
+  Set<int> filled,
+  Map<int, LvsAttachmentChange> attachments,
+});
 
 /// The values of [fields] for the fields of [template], the template of
 /// [category] ([lvsDescribeCategory]), by param_id, as the library writes
@@ -635,26 +688,37 @@ typedef LvsFieldValues = ({Map<int, LvsFieldValue> values, Set<int> filled});
 ///   its digits);
 /// - check boxes: a list of option_ids of the field (one alone is a list of
 ///   one);
-/// - a date: a day like `2030-10-01`.
+/// - a date: a day like `2030-10-01`;
+/// - attachments (#249): for a new note, the full paths of files on the
+///   computer the server runs on (one alone is a list of one), each checked
+///   by [checkLocalFiles] (it exists, its size, a name Smartschool takes, no
+///   two with the same name) and uploaded by the library
+///   ([LvsFieldValue.files]); for an [edit], `{keep, add}`: the ids of the
+///   note's attachments of the field that stay, and paths as for a new
+///   note ([LvsFieldValue.attachments]). [platform] words the errors about
+///   files ([LocalPaths]).
 ///
 /// For a new note, a text or rich text that is blank is left out: the field
-/// stays empty, as it does when it is left out. For an [edit] (#247), where
-/// a field left out keeps the note's value, a blank text is an empty one:
-/// it empties the field. A heading, attachments (#249) and a field of a
-/// type the server does not know take no value here.
+/// stays empty, as it does when it is left out; so is an empty list of
+/// files. For an [edit] (#247), where a field left out keeps the note's
+/// value, a blank text is an empty one: it empties the field. A heading and
+/// a field of a type the server does not know take no value here.
 ///
 /// Throws a [ToolError] for a param_id that is not a field of [template], a
-/// value [template]'s field does not take, or an option_id that is not one
-/// of the field's options. It names the field by its label and param_id,
-/// and never quotes a value.
+/// value [template]'s field does not take, an option_id that is not one of
+/// the field's options, or a file [checkLocalFiles] refuses. It names the
+/// field by its label and param_id, and never quotes a value; an error
+/// about a file names the path given.
 LvsFieldValues lvsFieldValues(
   List<LvsFieldArgument> fields,
   LvsNoteTemplate template, {
   required String category,
+  required ServerPlatform platform,
   bool edit = false,
 }) {
   final values = <int, LvsFieldValue>{};
   final filled = <int>{};
+  final attachments = <int, LvsAttachmentChange>{};
   for (final (:paramId, :value) in fields) {
     final field = template.field(paramId);
     if (field == null) {
@@ -662,6 +726,22 @@ LvsFieldValues lvsFieldValues(
         '$category has no field with param_id $paramId. Its fields, with '
         'their param_id, are those read_lvs_note_template lists for it.',
       );
+    }
+    if (field.type == LvsNoteFieldType.attachment) {
+      final change = _attachmentChange(
+        field,
+        value,
+        edit: edit,
+        platform: platform,
+      );
+      if (change == null) continue;
+      final paths = [for (final file in change.add) file.path];
+      values[paramId] = edit
+          ? LvsFieldValue.attachments(keep: change.keep, add: paths)
+          : LvsFieldValue.files(paths);
+      attachments[paramId] = change;
+      if (change.keep.isNotEmpty || change.add.isNotEmpty) filled.add(paramId);
+      continue;
     }
     if (_fieldValue(field, value, edit: edit) case (
       final converted,
@@ -671,11 +751,67 @@ LvsFieldValues lvsFieldValues(
       if (fills) filled.add(paramId);
     }
   }
-  return (values: values, filled: filled);
+  return (values: values, filled: filled, attachments: attachments);
 }
 
-/// [value] for [field], with whether it fills the field in, or `null` for
-/// a blank text of a new note; see [lvsFieldValues].
+/// What [value] does with the files of [field], an attachment field (#249),
+/// or `null` for no files on a new note; see [lvsFieldValues].
+LvsAttachmentChange? _attachmentChange(
+  LvsTemplateField field,
+  Object? value, {
+  required bool edit,
+  required ServerPlatform platform,
+}) {
+  final name = lvsFieldName(field);
+  final local = LocalPaths(platform);
+  List<LocalFile> files(Object? paths, String argument) {
+    final items = paths is List ? paths : [?paths];
+    return items.isEmpty
+        ? const []
+        : localFilesArgument(items, argument: argument, platform: platform);
+  }
+
+  if (!edit) {
+    if (value is Map) {
+      throw ToolError(
+        '$name takes a list of the full paths of files on ${local.computer} '
+        'for a new note, like ${local.example('verslag.pdf')}; {keep, add} '
+        'is for edit_lvs_note.',
+      );
+    }
+    final added = files(value, 'the files for $name');
+    return added.isEmpty ? null : (keep: const [], add: added);
+  }
+  // keep is always given: one left out would remove every attachment of
+  // the field, also when only a file was meant to be added.
+  if (value is! Map || !value.containsKey('keep')) {
+    throw ToolError(
+      '$name holds attachments: edit_lvs_note takes {keep, add} for it, keep '
+      '(always given) the attachment_ids of the attachments that stay '
+      '(read_lvs_notes shows them) and add the full paths of files on '
+      '${local.computer} to add. The attachments of the field that keep '
+      'leaves out are removed. Leave the field out of fields to keep all of '
+      'its attachments.',
+    );
+  }
+  final keepValue = value['keep'];
+  final keepItems = keepValue is List ? keepValue : [?keepValue];
+  final keep = <int>[];
+  for (final item in keepItems) {
+    final id =
+        _optionId(item) ??
+        (throw ToolError(
+          'keep for $name must be a list of attachment_ids, whole numbers as '
+          'read_lvs_notes shows them; the value given is not one.',
+        ));
+    if (!keep.contains(id)) keep.add(id);
+  }
+  return (keep: keep, add: files(value['add'], 'add for $name'));
+}
+
+/// [value] for [field], any field but an attachment field, with whether it
+/// fills the field in, or `null` for a blank text of a new note; see
+/// [lvsFieldValues].
 (LvsFieldValue, {bool fills})? _fieldValue(
   LvsTemplateField field,
   Object? value, {
@@ -726,15 +862,8 @@ LvsFieldValues lvsFieldValues(
         'it out of fields.',
       );
     case LvsNoteFieldType.attachment:
-      throw ToolError(
-        edit
-            ? '$name holds attachments, which edit_lvs_note does not change: '
-                  'leave it out of fields, and the note keeps its attachments '
-                  'there. Change them in Smartschool itself.'
-            : '$name holds attachments, which add_lvs_note cannot add: leave '
-                  'it out of fields, and add the files to the note in '
-                  'Smartschool itself.',
-      );
+      // Handled by _attachmentChange (#249).
+      throw StateError('an attachment field');
     case LvsNoteFieldType.unknown:
       throw ToolError(
         '$name is a field of a type the server does not know, which it '
@@ -768,9 +897,9 @@ void _checkOptions(LvsTemplateField field, List<int> ids) {
 
 /// Throws a [ToolError] when a mandatory field of [template] is not filled
 /// in by [values] ([lvsFieldValues]): a text or rich text that is not
-/// blank, an option, at least one check box, a day. Every such field is
-/// named, by its label and param_id; a mandatory field of attachments or of
-/// a type the server does not know means that add_lvs_note cannot write a
+/// blank, an option, at least one check box, a day, a file (#249). Every
+/// such field is named, by its label and param_id; a mandatory field of a
+/// type the server does not know means that add_lvs_note cannot write a
 /// note in [category] at all. A heading takes no value, mandatory or not.
 void checkLvsMandatoryFields(
   LvsNoteTemplate template,
@@ -779,15 +908,12 @@ void checkLvsMandatoryFields(
 }) {
   final unwritable = [
     for (final field in template.fields)
-      if (field.isMandatory &&
-          (field.type == LvsNoteFieldType.attachment ||
-              field.type == LvsNoteFieldType.unknown))
-        field,
+      if (field.isMandatory && field.type == LvsNoteFieldType.unknown) field,
   ];
   if (unwritable.isNotEmpty) {
     throw ToolError(
-      '$category has mandatory fields that add_lvs_note cannot fill in '
-      '(attachments, or a type the server does not know): '
+      '$category has mandatory fields of a type the server does not know, '
+      'which add_lvs_note cannot fill in: '
       '${unwritable.map(lvsFieldName).join(', ')}. Write this note in '
       'Smartschool itself.',
     );
@@ -812,11 +938,12 @@ void checkLvsMandatoryFields(
 ///
 /// - a field of a type the server does not know that holds a value in
 ///   [note]: the library cannot send it back, and an edit would empty it;
-/// - a mandatory attachment field without a file in [note]: edit_lvs_note
-///   adds no files;
-/// - a mandatory field that holds no value after the edit: one given blank,
-///   or one left out that [note] holds nothing in (a text or rich text that
-///   is blank, no option, no check box, no day).
+/// - attachments to keep (#249) that are not [note]'s in that field: the
+///   error gives the ids of those it holds there, never their names;
+/// - a mandatory field that holds no value after the edit: one given blank
+///   (for attachments, none kept and none added), or one left out that
+///   [note] holds nothing in (a text or rich text that is blank, no option,
+///   no check box, no day, no attachment).
 void checkLvsNoteAfterEdit(
   LvsNoteTemplate template,
   LvsNote note,
@@ -837,28 +964,32 @@ void checkLvsNoteAfterEdit(
       'an edit would empty it. Change this note in Smartschool itself.',
     );
   }
-  final withoutFiles = [
-    for (final field in template.fields)
-      if (field.isMandatory &&
-          field.type == LvsNoteFieldType.attachment &&
-          (held[field.paramId]?.attachments.isEmpty ?? true))
-        field,
-  ];
-  if (withoutFiles.isNotEmpty) {
+  for (final MapEntry(key: paramId, value: change)
+      in values.attachments.entries) {
+    final own = [
+      for (final attachment in held[paramId]?.attachments ?? const [])
+        attachment.id,
+    ];
+    final strange = [
+      for (final id in change.keep)
+        if (!own.contains(id)) id,
+    ];
+    if (strange.isEmpty) continue;
+    final field = template.field(paramId)!;
     throw ToolError(
-      '$category has mandatory attachment fields that hold no file in this '
-      'note, and edit_lvs_note adds no files: '
-      '${withoutFiles.map(lvsFieldName).join(', ')}. Change this note in '
-      'Smartschool itself.',
+      'keep for ${lvsFieldName(field)} holds attachment_id '
+      '${strange.join(', ')}, which is not an attachment of the note there. '
+      '${own.isEmpty ? 'The note holds no attachments there.' : 'Its '
+                'attachments there have attachment_id ${own.join(', ')}.'} '
+      'Read the note again with read_lvs_notes, and take the attachment_ids '
+      'from there.',
     );
   }
   final missing = [
     for (final field in template.fields)
       if (field.isMandatory &&
           switch (field.type) {
-            LvsNoteFieldType.heading ||
-            LvsNoteFieldType.attachment ||
-            LvsNoteFieldType.unknown => false,
+            LvsNoteFieldType.heading || LvsNoteFieldType.unknown => false,
             _ => true,
           } &&
           !(values.values.containsKey(field.paramId)
@@ -871,7 +1002,8 @@ void checkLvsNoteAfterEdit(
 
 /// Whether [field], a field of a note as the LVS answered it, holds a value
 /// an edit keeps: a text or rich text that is not blank (or a picture), an
-/// option, a check box, a day. `false` for a field the note does not have.
+/// option, a check box, a day, an attachment. `false` for a field the note
+/// does not have.
 bool _holdsValue(LvsNoteField? field) => switch (field?.type) {
   null => false,
   LvsNoteFieldType.text => field!.rawValue.trim().isNotEmpty,
@@ -883,6 +1015,7 @@ bool _holdsValue(LvsNoteField? field) => switch (field?.type) {
   LvsNoteFieldType.checkbox => field!.optionIds.isNotEmpty,
   LvsNoteFieldType.date =>
     field!.date != null || field.rawValue.trim().isNotEmpty,
+  LvsNoteFieldType.attachment => field!.attachments.isNotEmpty,
   _ => true,
 };
 
@@ -981,7 +1114,8 @@ final class LvsWriteNotConfirmed implements Exception {
 /// a delete no right to delete the note; a category the LVS does not list,
 /// a value that does not fit the template, a request that is not one of
 /// its writes, a note someone else is editing, an upload directory
-/// Smartschool did not give) and a refusal of the LVS, which [refused]
+/// Smartschool did not give or a file it did not take, named by the name
+/// it was uploaded under) and a refusal of the LVS, which [refused]
 /// words when given: the LVS answers a delete of a note it does not know
 /// as it answers a refusal (yvanvds/dartschool#262). Other login problems
 /// pass on: the client logs in before a request, so before the write.
@@ -1045,14 +1179,31 @@ Future<T> lvsWriteOnce<T>(
     );
   } on SmartschoolAttachmentUploadError catch (error) {
     // editNote asks a new upload directory for each attachment field of
-    // the note, before the edit lock and the write (#247).
+    // the note, before the edit lock and the write (#247); addNote and
+    // editNote upload the files given into them (#249). The library's
+    // message names no file; its fileName, the name the user's file was
+    // uploaded under, goes to the result only, never to the log.
     log('$tool: ${lvsLogDescription(error)}');
-    throw const ToolError(
-      "Smartschool's upload step failed before the write (it gave no upload "
-      'directory for an attachment field, or did not take a file), so '
-      'nothing was sent. Try again in a moment; the server log names the '
-      'type of the error.',
-    );
+    final status = error.statusCode == null
+        ? ''
+        : ' (HTTP ${error.statusCode})';
+    throw ToolError(switch (error) {
+      SmartschoolAttachmentUploadError(
+        :final fileName?,
+        :final serverMessage?,
+      ) =>
+        'Smartschool\'s upload step refused the file "$fileName"$status: '
+            '"$serverMessage" So the write was not sent. Rename the file, or '
+            'leave it out.',
+      SmartschoolAttachmentUploadError(:final fileName?) =>
+        'Smartschool\'s upload step did not take the file "$fileName"'
+            '$status, so the write was not sent. Try again in a moment.',
+      _ =>
+        "Smartschool's upload step failed before the write (it gave no "
+            'upload directory for an attachment field, or did not take a '
+            'file), so nothing was sent. Try again in a moment; the server '
+            'log names the type of the error.',
+    });
   } on SmartschoolLvsAccessDeniedError catch (error) {
     log('$tool: ${lvsLogDescription(error)}');
     throw ToolError(

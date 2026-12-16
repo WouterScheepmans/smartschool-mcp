@@ -22,6 +22,7 @@ import 'package:smartschool_mcp/src/problems.dart';
 import 'package:smartschool_mcp/src/session.dart';
 import 'package:smartschool_mcp/src/settings.dart';
 import 'package:smartschool_mcp/src/tools/server_tool.dart';
+import 'package:smartschool_mcp/src/uploads/local_files.dart';
 import 'package:test/test.dart';
 
 import 'support/fake_smartschool.dart';
@@ -65,8 +66,8 @@ const _fields =
     '900614); optional\n'
     '- Testveld (param_id 900606): one option_id (a drop-down list) of: '
     'Testoptie (option_id 900615); mandatory\n'
-    '- Testveld (param_id 900607): attachments, which add_lvs_note cannot '
-    'add: they are added in Smartschool itself; optional\n'
+    '- Testveld (param_id 900607): files: add_lvs_note takes a list of their '
+    'full paths, edit_lvs_note {keep, add}; optional\n'
     '- Testveld (param_id 900608): a day, like 2030-10-01; optional; '
     "Smartschool's own form starts with today\n"
     '- Testveld (param_id 900609): a field of a type the server does not '
@@ -169,8 +170,9 @@ void main() {
         group.caution,
         allOf(
           contains(
-            "write notes in pupils' files in the LVS, where colleagues "
-            'read them',
+            "write, change and delete notes in pupils' files in the LVS, "
+            'where colleagues read them, and add or remove the files '
+            'attached to a note',
           ),
           contains("only after the user's explicit yes"),
           endsWith('docs/installatie.md#8-veiligheid-en-privacy'),
@@ -220,11 +222,38 @@ void main() {
         description,
         contains(
           'show the user the pupil (name and class), the category, the '
-          'title, every field with its label and value, the day and whether '
+          'title, every field with its label and value (for an attachment '
+          'field each file with its name and size), the day and whether '
           'the note is confidential, and only call this tool after the user '
           'has explicitly said yes to that note',
         ),
       );
+      expect(
+        description,
+        allOf(
+          contains('an attachment field takes the full paths of files on '),
+          contains('no two files of a field may have the same name'),
+        ),
+      );
+      // An attachment field takes paths (#249), the other fields as
+      // before; {keep, add} is for edit_lvs_note only.
+      final value =
+          ((add.inputSchema.properties!['fields']! as Map)['items']
+                  as Map)['properties']['value']
+              as Map;
+      expect(value['description'], contains('for an attachment field'));
+      expect(value['anyOf'], [
+        {'type': 'string'},
+        {'type': 'integer', 'minimum': 1},
+        {
+          'type': 'array',
+          'items': {'type': 'integer', 'minimum': 1},
+        },
+        {
+          'type': 'array',
+          'items': {'type': 'string', 'minLength': 1},
+        },
+      ]);
       expect(
         description,
         contains(
@@ -352,8 +381,8 @@ void main() {
       expect(
         text,
         contains(
-          '- Testveld (param_id 900607): attachments, which add_lvs_note '
-          'cannot add: they are added in Smartschool itself; mandatory',
+          '- Testveld (param_id 900607): files: add_lvs_note takes a list of '
+          'their full paths, edit_lvs_note {keep, add}; mandatory',
         ),
       );
     });
@@ -541,6 +570,178 @@ void main() {
       expect(saved['variableData'], '{}');
     });
 
+    group('attachments (#249)', () {
+      late Directory files;
+      setUp(() async => files = await tempCache());
+
+      /// A file [name] with [content] in a temp folder of the test (in
+      /// [folder] under it, when given); returns its full path.
+      String file(
+        String name, {
+        String content = 'testbestand\n',
+        String? folder,
+      }) {
+        final dir =
+            folder == null
+                  ? files
+                  : Directory('${files.path}${Platform.pathSeparator}$folder')
+              ..createSync();
+        final path = '${dir.path}${Platform.pathSeparator}$name';
+        File(path).writeAsStringSync(content);
+        return path;
+      }
+
+      /// The note's mandatory fields, and [value] for the attachment field.
+      Map<String, Object?> withFiles(Object? value) => note(
+        fields: [
+          ..._mandatory,
+          {'param_id': 900607, 'value': value},
+        ],
+      );
+
+      test('a new note with files: each uploaded into a new upload directory '
+          'under its own name, the directory sent as the field\'s value; the '
+          'answer counts the files and names none', () async {
+        final first = file('testbestand-1.pdf', content: 'test 1\n');
+        final second = file('testbestand-2.docx', content: 'test 22\n');
+
+        final text = await harness.ok(
+          'add_lvs_note',
+          withFiles([first, second]),
+        );
+
+        expect(
+          text,
+          endsWith(
+            'dated 2030-10-25, with 2 files in "Testveld" (param_id 900607). '
+            'read_lvs_notes shows it.',
+          ),
+        );
+        expect(text, isNot(contains('testbestand')));
+        final [saved] = get().savedNotes;
+        final directory = harness.server.uploads.directories.keys.single;
+        expect(harness.server.uploads.directories[directory], [
+          (name: 'testbestand-1.pdf', size: 7),
+          (name: 'testbestand-2.docx', size: 8),
+        ]);
+        expect(jsonDecode(saved['variableData']!), {
+          '900603': '<p>Testverslag met <strong>nadruk</strong>.</p>',
+          '900606': '900615',
+          '900607': directory,
+        });
+        expect(saved['filesToDelete'], '{}');
+        expect(saved['filesToCopy'], '{}');
+      });
+
+      test('one path alone is a list of one; an empty list leaves the field '
+          'out', () async {
+        final one = await harness.ok(
+          'add_lvs_note',
+          withFiles(file('testbestand.pdf')),
+        );
+        expect(
+          one,
+          contains(', with 1 file in "Testveld" (param_id 900607). '),
+        );
+
+        final none = await harness.ok('add_lvs_note', withFiles(<String>[]));
+        expect(none, endsWith('dated 2030-10-25. read_lvs_notes shows it.'));
+        expect(
+          jsonDecode(get().savedNotes.last['variableData']!),
+          isNot(contains('900607')),
+        );
+        expect(harness.server.uploads.directories, hasLength(1));
+      });
+
+      test('a mandatory attachment field with a file: written', () async {
+        final text = await harness.ok('add_lvs_note', {
+          ...fakeLvsPupilArguments(fakeLvsMarie),
+          'category': 900412,
+          'title': _title,
+          'fields': [
+            {
+              'param_id': 900607,
+              'value': [file('testbestand.pdf')],
+            },
+          ],
+        });
+
+        expect(text, contains(', with 1 file in "Testveld" (param_id 900607)'));
+        expect(get().savedNotes, hasLength(1));
+      });
+
+      test('refused before anything is sent or uploaded: a missing file, a '
+          'name Smartschool does not allow, two files with the same name, a '
+          'path that is not a full one, {keep, add}', () async {
+        final computer = LocalPaths(harness.session.source.platform).computer;
+        final missing = '${files.path}${Platform.pathSeparator}weg.pdf';
+        final hidden = file('.testbestand');
+        final same = file('testbestand.pdf', folder: 'a');
+        final sameAgain = file('TESTBESTAND.PDF', folder: 'b');
+
+        expect(
+          await refused(withFiles([missing])),
+          'No note was written. There is no file "$missing" on $computer (any '
+          'more): check the path. Nothing was sent.',
+        );
+        expect(
+          await refused(withFiles([hidden])),
+          startsWith(
+            'No note was written. Smartschool does not take a file named '
+            '".testbestand" ($hidden)',
+          ),
+        );
+        expect(
+          await refused(withFiles([same, sameAgain])),
+          'No note was written. the files for "Testveld" (param_id 900607) '
+          'holds two files named "TESTBESTAND.PDF" ($same and $sameAgain), '
+          'which Smartschool would store under the same name: send one of '
+          'them, or rename one first. Nothing was sent.',
+        );
+        expect(
+          await refused(withFiles(['testbestand.pdf'])),
+          startsWith(
+            'No note was written. "testbestand.pdf" in the files for '
+            '"Testveld" (param_id 900607) is not a full path',
+          ),
+        );
+        expect(
+          await harness.error(
+            'add_lvs_note',
+            withFiles({
+              'add': [same],
+            }),
+          ),
+          isNot(startsWith('No note was written.')),
+          reason: 'refused by the schema',
+        );
+        expect(harness.server.uploads.uploads, isEmpty);
+        expect(harness.server.uploads.directories, isEmpty);
+        expect(get().savedNotes, isEmpty);
+      });
+
+      test('Smartschool refuses a file at the upload: no note written, the '
+          'file named in the answer, not in the log', () async {
+        harness.server.uploads.nextRefusals.add((400, FakeUploads.badNameText));
+
+        final (isError, text, log) = await harness.logged(
+          'add_lvs_note',
+          withFiles([file('testbestand.pdf')]),
+        );
+
+        expect(isError, isTrue);
+        expect(
+          text,
+          'No note was written. Smartschool\'s upload step refused the file '
+          '"testbestand.pdf" (HTTP 400): "${FakeUploads.badNameText}" So the '
+          'write was not sent. Rename the file, or leave it out.',
+        );
+        expect(get().savedNotes, isEmpty);
+        expect(log, contains('add_lvs_note: SmartschoolAttachmentUploadError'));
+        expect(log, isNot(contains('testbestand')));
+      });
+    });
+
     group('refused before anything is sent', () {
       test('a category without the write right for the class', () async {
         final text = await refused(note(category: 900401, fields: const []));
@@ -671,8 +872,8 @@ void main() {
         },
       );
 
-      test('a param_id the category has not, a heading, attachments, a type '
-          'the server does not know, a field given twice', () async {
+      test('a param_id the category has not, a heading, a type the server '
+          'does not know, a field given twice', () async {
         Map<String, Object?> withField(int paramId) => note(
           fields: [
             ..._mandatory,
@@ -693,12 +894,6 @@ void main() {
           'fields.',
         );
         expect(
-          await refused(withField(900607)),
-          'No note was written. "Testveld" (param_id 900607) holds '
-          'attachments, which add_lvs_note cannot add: leave it out of '
-          'fields, and add the files to the note in Smartschool itself.',
-        );
-        expect(
           await refused(withField(900609)),
           'No note was written. "Testveld" (param_id 900609) is a field of a '
           'type the server does not know, which it cannot write: leave it '
@@ -713,12 +908,11 @@ void main() {
           'fields holds param_id 900603 more than once: give each field '
           'once.',
         );
-        expect(get().requests, hasLength(4 * 3), reason: 'reads only');
+        expect(get().requests, hasLength(3 * 3), reason: 'reads only');
         expect(get().savedNotes, isEmpty);
       });
 
-      test('a category with a mandatory attachment field: cannot be written '
-          'here', () async {
+      test('a mandatory attachment field without a file (#249)', () async {
         final text = await refused({
           ...fakeLvsPupilArguments(fakeLvsMarie),
           'category': 900412,
@@ -728,10 +922,9 @@ void main() {
         expect(
           text,
           'No note was written. The note category Testcategorie / '
-          'Testsubcategorie (category_id 900412) has mandatory fields that '
-          'add_lvs_note cannot fill in (attachments, or a type the server '
-          'does not know): "Testveld" (param_id 900607). Write this note in '
-          'Smartschool itself.',
+          'Testsubcategorie (category_id 900412) needs a value in its '
+          'mandatory field "Testveld" (param_id 900607): ask the user for '
+          'it.',
         );
       });
 

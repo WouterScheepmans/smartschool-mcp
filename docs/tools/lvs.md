@@ -57,7 +57,8 @@ school year (the current one by default), newest first, optionally of one
 category, since a day, and at most 20 by default (100 at most). Each note
 with its `note_id`, the id the tools that change a note take, and whether
 you may edit and delete it. Confidential notes are left out, and only counted, unless you explicitly ask
-for them. Attachments are named, never downloaded. Whether the LVS takes a
+for them. Attachments are named, each with its `attachment_id` (what
+`edit_lvs_note` keeps), never downloaded. Whether the LVS takes a
 note read this way as seen is not known.
 
 ### `read_lvs_results`
@@ -94,19 +95,21 @@ the note categories in which you may write a note for a pupil of a class,
 each with its `category_id` and its path. With one: whether you may write in
 it for a pupil of that class, and its fields in the order of Smartschool's
 own form, each with its `param_id`, what it takes (a text, a rich text, one
-option or several with their `option_id`, a day), whether it is mandatory,
+option or several with their `option_id`, a day, files), whether it is mandatory,
 what the form starts with and its help. It reads no pupil.
 
 ### `add_lvs_note`
 
 With "Leerlingvolgsysteem: notities schrijven" on too. Writes a new note in
 one pupil's file, in a category you may write in for the pupil's class: a
-title, and the category's fields by `param_id` (a rich text in Markdown), on
-a day (today by default), confidential or not (not by default). Claude shows
-you the pupil, the category, the title, every field, the day and whether it
-is confidential first, and writes only after your explicit yes; the answer
-gives the note's `note_id` and repeats no text. Not yet: attachments, a note
-for several pupils, and assignees.
+title, and the category's fields by `param_id` (a rich text in Markdown;
+files from your computer in an attachment field, by their full paths), on a
+day (today by default), confidential or not (not by default). Claude shows
+you the pupil, the category, the title, every field (each file with its
+name and size), the day and whether it is confidential first, and writes
+only after your explicit yes; the answer gives the note's `note_id` and how
+many files were attached, and repeats no text. Not yet: a note for several
+pupils, and assignees.
 
 ### `edit_lvs_note`
 
@@ -119,8 +122,13 @@ current one by default). Claude shows you the note as it is and as it will
 be first, and changes it only after your explicit yes. Smartschool gives a
 note a new `note_id` with every change: the answer gives the new one. A note
 someone else is editing in Smartschool is not changed, unless you then
-explicitly ask to go ahead (`force`). Attachments stay as they are; changing
-them is #249.
+explicitly ask to go ahead (`force`). An attachment field takes
+`{keep, add}`: the `attachment_id`s of the attachments that stay (always
+given; an empty list removes them all), and the full paths of files from
+your computer to add; **the attachments `keep` leaves out are removed** from
+the note. Left out of `fields`, the field
+keeps all of its attachments. Claude shows you each file to add, with its
+name and size, and each attachment that will be removed, first.
 
 ### `delete_lvs_note`
 
@@ -199,7 +207,7 @@ edit and delete it (`LvsNote.canEdit` and `canDelete`, the note's rights as
 the LVS gives them, by which Smartschool shows its edit and delete buttons;
 `lvsNoteRights`), then its fields as
 `label: value`, in the library's plain text (a rich text with its lines, the
-chosen options, a date's day, attachments by name only, nothing downloaded;
+chosen options, a date's day, attachments by name and `attachment_id`, nothing downloaded;
 a heading by its text; a field type the library does not know as the LVS
 gives it, which the line says; empty fields left out). Confidential notes
 ("vertrouwelijk"), which the library returns marked, are left out unless
@@ -382,8 +390,9 @@ that lists those it may write in for the class. Without `category`, the
 categories the account may write in for a pupil of the class
 (`LvsCategoryRight.canWriteIn`: never a deleted one) in the order of the
 LVS's tree. With it: the write right for the class, then the fields as the
-template gives them: a heading by its text, an attachment field and a type
-the library does not know named as ones `add_lvs_note` cannot fill in, and
+template gives them: a heading by its text, an attachment field as one that
+takes files (paths for `add_lvs_note`, `{keep, add}` for `edit_lvs_note`), a
+type the library does not know named as one `add_lvs_note` cannot fill in, and
 what Smartschool's own form starts a new note with (the template's default:
 for a choice the place of the option, counted from 0, shown as the option; a
 date's `current` as today). A category without fields says so, with its
@@ -402,12 +411,30 @@ field by its label and `param_id` (the library's name a field by its place).
 Refused there, before anything is sent: no write right for the class, a
 deleted category or one the LVS does not list, a `param_id` the category does
 not have, a value of the wrong type, an option that is not one of the
-field's, a value for a heading, an attachment field or a type the library
-does not know, and a mandatory field without a value (a mandatory attachment
-field means the note is written in Smartschool itself). No error quotes a
-value. A text or rich text that is blank is left out; a field left out is
+field's, a value for a heading or a type the library does not know, a file
+of an attachment field that `checkLocalFiles` refuses (see below), and a
+mandatory field without a value (a mandatory attachment field without a
+file too). No error quotes a value; an error about a file names the path
+given. A text or rich text that is blank is left out, and so is an
+attachment field given no files; a field left out is
 stored empty, also one Smartschool's own form fills in. A rich text is
 Markdown, turned into HTML as a message's body is (`markdownToHtml`).
+
+**Attachments** (#249). An attachment field takes the full paths of files on
+the computer the server runs on (one path alone is a list of one). They are
+checked as the other upload tools check theirs (`checkLocalFiles` in
+`lib/src/uploads/local_files.dart`), before anything is sent or uploaded: a
+full path, an existing file (not a folder), at most 200 MB, a name
+Smartschool takes (`IntradeskService.isAllowedName`), at most 10 per field,
+and no two in the field with the same name, ignoring case (one upload
+directory takes them). The library (`LvsFieldValue.files`) uploads them into
+a new upload directory for the field (`SmartschoolUploader`, as for
+Intradesk and the Lesfiches), and sends the directory as the field's value.
+A file Smartschool's upload step does not take stops the write before it is
+sent: the error names the file by the name it was uploaded under, with
+Smartschool's reason when it gave one; the log gets the error's type and
+HTTP status only, never a file name (a file name can name a pupil). The
+answer counts the files per field, and names none.
 
 Then the library's `addNote`, which reads the rights and the template again,
 checks them as well, and sends one write. It goes out once
@@ -450,25 +477,35 @@ before anything is sent:
 - a note without a title, and no title given;
 - what `add_lvs_note` refuses in `fields`, but a blank text, which empties
   the field (`lvsFieldValues` with `edit`, an empty `LvsFieldValue.text`);
-  an attachment field (#249), whose attachments the note keeps;
+  an attachment field takes `{keep, add}` (#249) instead of a list of
+  paths: `keep` the ids of the note's attachments of the field that stay
+  (`attachment_id`, as `read_lvs_notes` shows them), `add` paths checked as
+  for `add_lvs_note`. `keep` is always given (the schema requires it; an
+  empty list removes every attachment of the field): the library takes a
+  `keep` left out as none kept, so a call meant only to add a file would
+  remove the others. Anything else is refused with what it takes;
 - what the edit cannot keep (`checkLvsNoteAfterEdit`): a value in a field of
   a type the library does not know, which it cannot send back and would
-  empty; a mandatory attachment field without a file, which the library
-  refuses; and a mandatory field that would be empty after the edit (given
-  blank, or empty in the note and not given).
+  empty; an `attachment_id` in `keep` that is not one of the note's in that
+  field (the error gives the ids it holds there, never their names); and a
+  mandatory field that would be empty after the edit (given blank, for
+  attachments none kept and none added, or empty in the note and not
+  given).
 
 Then the library's `editNote` with the note as read: it reads the rights and
 the template again, asks an upload directory for each attachment field (one
-that keeps the field's files), checks the note's edit lock
+that keeps the field's files, and takes the files of `add`;
+`LvsFieldValue.attachments`), sends the attachments `keep` leaves out to be
+deleted (`filesToDelete`), checks the note's edit lock
 (`checkItemEditor`), and sends one write (`lvs_pupils/editPupilNotes`). A
 note someone else is editing (`SmartschoolLvsNoteLockedError`) is a tool
 error that says so, nothing of the LVS's dialog (which names the colleague):
 with `force`, which the description says to set only when the user, told
 so, explicitly asks to go ahead, the library takes the lock over first
 (`forceMeAsEditor`), and the colleague's open edit can later save over this
-one. An upload directory Smartschool does not give
-(`SmartschoolAttachmentUploadError`) is an error that says nothing was
-sent. The write goes out once (`lvsWriteOnce`), as for `add_lvs_note`: after
+one. An upload directory Smartschool does not give, or a file it does not
+take (`SmartschoolAttachmentUploadError`), is an error that says nothing was
+sent, as for `add_lvs_note`. The write goes out once (`lvsWriteOnce`), as for `add_lvs_note`: after
 a refused session the session logs in and runs the action again, the note
 read again; an answer that does not confirm the edit (the library finds the
 note by the title sent among the category's notes it answers with), one it
@@ -487,8 +524,9 @@ confidential note can only be named by a `note_id` that `read_lvs_notes`
 gave with `include_confidential`, which the user asked for: the edit reads
 the notes of the category, confidential ones too, only to find the one
 named. The answer gives the pupil, the category, what changed (the title,
-the fields by label and `param_id`, the day, confidential or not), the new
-`note_id`, and the note's day; it repeats no text.
+the fields by label and `param_id`, for an attachment field how many
+attachments were kept, added and removed, the day, confidential or not), the
+new `note_id`, and the note's day; it repeats no text and names no file.
 
 ### How `delete_lvs_note` works
 

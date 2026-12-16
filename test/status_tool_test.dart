@@ -1005,10 +1005,11 @@ void main() {
     const writeSwitch =
         '"Leerlingvolgsysteem: notities schrijven" (SMARTSCHOOL_LVS_WRITE)';
     const caution =
-        "Its tools write notes in pupils' files in the LVS, where colleagues "
-        'read them: turn it on only when the user, and their school, choose '
-        'to let the assistant write there. A note is written only after '
-        "the user's explicit yes to it. See the privacy section of the "
+        "Its tools write, change and delete notes in pupils' files in the "
+        'LVS, where colleagues read them, and add or remove the files '
+        'attached to a note: turn it on only when the user, and their school, '
+        'choose to let the assistant write there. Each change is made only '
+        "after the user's explicit yes to it. See the privacy section of the "
         'guide: https://github.com/yvanvds/smartschool-mcp/blob/main/docs/'
         'installatie.md#8-veiligheid-en-privacy';
 

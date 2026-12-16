@@ -306,9 +306,12 @@ void main() {
         'Een notitie verwijderen kan ook, als Smartschool je dat laat doen, '
             'maar voor altijd: het LVS heeft geen prullenbak.',
       ),
+      // Attachments (#249): files from the user's computer, added or
+      // removed when the user asks.
       (
         'Leerlingvolgsysteem: notities schrijven',
-        'Bijlagen toevoegen doe je zelf in Smartschool.',
+        'Bestanden van je pc voegt Claude als bijlage toe, en een bijlage '
+            'haalt het weg als je dat vraagt.',
       ),
       (
         'Leerlingvolgsysteem',

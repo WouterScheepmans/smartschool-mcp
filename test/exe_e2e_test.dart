@@ -1788,8 +1788,9 @@ void main() {
           'of their classes, as many teachers have: turn on '
           '${_named('Leerlingvolgsysteem: notities schrijven', 'SMARTSCHOOL_LVS_WRITE')}, '
           'with ${_named('Leerlingvolgsysteem', 'SMARTSCHOOL_LVS')} on too, '
-          "$_whereThenRestart. Its tools write notes in pupils' files in the "
-          'LVS, where colleagues read them',
+          "$_whereThenRestart. Its tools write, change and delete notes in "
+          "pupils' files in the LVS, where colleagues read them, and add or "
+          'remove the files attached to a note',
         ),
       );
       await off.stop();
@@ -1850,6 +1851,23 @@ void main() {
       final fields = (add['properties'] as Map)['fields'] as Map;
       expect(fields['type'], 'array');
       expect((fields['items'] as Map)['required'], ['param_id', 'value']);
+      // An attachment field (#249): paths for a new note, {keep, add} for an
+      // edit.
+      final addValue =
+          ((fields['items'] as Map)['properties'] as Map)['value'] as Map;
+      expect(
+        addValue['anyOf'],
+        contains(
+          equals({
+            'type': 'array',
+            'items': {'type': 'string', 'minLength': 1},
+          }),
+        ),
+      );
+      expect(
+        byName['add_lvs_note']!['description'],
+        contains('an attachment field takes the full paths of files on '),
+      );
       expect(
         byName['add_lvs_note']!['description'],
         allOf(
@@ -1875,6 +1893,22 @@ void main() {
         'confidential',
         'force',
       ]);
+      final editValue =
+          ((((edit['properties'] as Map)['fields'] as Map)['items']
+                      as Map)['properties']
+                  as Map)['value']
+              as Map;
+      expect(
+        [
+          for (final schema in editValue['anyOf'] as List)
+            (schema as Map)['type'],
+        ],
+        ['string', 'integer', 'array', 'object'],
+      );
+      expect(
+        byName['edit_lvs_note']!['description'],
+        contains('The attachments of the field that keep leaves out are '),
+      );
       expect((edit['properties'] as Map)['force'], {
         'type': 'boolean',
         'description': contains('explicitly asks'),
