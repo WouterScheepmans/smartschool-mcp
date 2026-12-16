@@ -8,6 +8,22 @@ pubspec.yaml. The release workflow puts the section at the top of the release
 notes, under "## Nieuw in deze versie" (tool/release_notes.dart), and a server
 of an older version shows it when it announces the update. -->
 
+## 0.12.0
+
+- Leerlingvolgsysteem: met de nieuwe instelling "Leerlingvolgsysteem:
+  notities schrijven" schrijft Claude een notitie in het dossier van een
+  leerling, in een categorie waarin je mag schrijven. Dat kan alleen als ook
+  "Leerlingvolgsysteem" aan staat. Beide staan standaard uit. Claude schrijft
+  alleen wat jij dicteert of goedkeurt, en pas na jouw bevestiging.
+- Claude past zo'n notitie ook aan, en toont ze eerst zoals ze is en zoals
+  ze wordt. Verwijderen kan ook, maar dat is voor altijd: het
+  leerlingvolgsysteem heeft geen prullenbak.
+- Bestanden van je pc voegt Claude als bijlage aan een notitie toe, en een
+  bijlage haalt het weg als je dat vraagt.
+- "Werkt mijn Smartschool-verbinding?" zegt nu hoeveel klassen je in het
+  leerlingvolgsysteem mag zien. Mag je er geen enkele zien, dan zegt het dat
+  ook, in plaats van te doen alsof alles werkt.
+
 ## 0.11.0
 
 - Planner: Claude zet een eigen afspraak in je planner, zoals een toezicht
