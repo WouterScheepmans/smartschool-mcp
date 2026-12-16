@@ -74,7 +74,7 @@ const fakeLvsCelineUserId = 900202;
 
 /// The reads of `LvsService` the fake answers.
 enum FakeLvsRead {
-  /// The root of the class tree (`checkAccess`):
+  /// The root of the class tree (`checkAccessDetails`):
   /// `POST /?module=LVS&file=treeBuilder` with `id`.
   tree,
 
@@ -430,6 +430,14 @@ class FakeLvs {
   /// 900101).
   String categoryRights = 'categories/categories.json';
 
+  /// The fixture of the root of the class tree, in
+  /// `test/fixtures/lvs/tree/`: classes 900101 and 900102
+  /// (`tree/root.json`); a root that lists no class
+  /// (`tree/root_no_classes.json`); or one class, 900103, beside the LVS's
+  /// nodes for new pupils and pupils who left school
+  /// (`tree/root_other_nodes.json`), which are no classes (#251).
+  String tree = 'tree/root.json';
+
   /// The fixture of the template of each note category, by category id
   /// (#246): every type of field in 900411, a mandatory attachment field in
   /// 900412. Any other category has no fields
@@ -570,7 +578,7 @@ class FakeLvs {
       return _refuse(refusal, options);
     }
     return switch (read) {
-      FakeLvsRead.tree => _fixture('tree/root.json', type: 'text/json'),
+      FakeLvsRead.tree => _fixture(tree, type: 'text/json'),
       FakeLvsRead.search => _search(query['searchVal'] ?? ''),
       FakeLvsRead.pupilFile => _pupilFile(path, query),
       FakeLvsRead.todayStatus => _fixture(

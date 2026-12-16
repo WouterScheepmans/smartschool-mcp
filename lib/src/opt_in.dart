@@ -25,7 +25,9 @@ import 'tools/server_tool.dart';
 /// takes a restart, as for any setting.
 ///
 /// `smartschool_status` says whether the switch is on, and when it is,
-/// checks with [checkAccess] whether the account has the rights.
+/// checks with [checkAccess] whether the account has the rights; for a
+/// group that [requires] another, not when that one's check found no access
+/// (#251).
 final class OptInTools {
   const OptInTools({
     required this.setting,

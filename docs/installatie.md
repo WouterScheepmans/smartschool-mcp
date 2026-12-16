@@ -679,9 +679,10 @@ instellingen van de extensie (zie [Later iets aanpassen](#later-iets-aanpassen))
 
 Claude leest wat jouw account in het LVS mag zien, zoals in Smartschool. De
 meeste leerkrachten kunnen het LVS lezen. "Werkt mijn
-Smartschool-verbinding?" zegt of jouw account het kan. Kan het niet, vraag
-dan toegang aan de Smartschool-beheerder van je school, of zet
-**Leerlingvolgsysteem** weer uit.
+Smartschool-verbinding?" zegt of jouw account het kan, en hoeveel klassen je
+er ziet. Kan het niet, of zie je er geen enkele klas (dan vindt Claude er
+geen leerling), vraag dan toegang aan de Smartschool-beheerder van je school,
+of zet **Leerlingvolgsysteem** weer uit.
 
 - "Hoe doet Jan Janssens het dit trimester?"
   Claude zoekt Jan eerst op in het LVS. Vindt het meer dan één leerling met

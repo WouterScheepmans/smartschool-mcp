@@ -912,21 +912,66 @@ void main() {
       expect(server.lvs.requests, isEmpty);
     });
 
-    test('on, and the LVS answers: access, checked with the root of its '
-        'class tree, which holds no pupil', () async {
+    test(
+      'on, and the LVS answers: access, checked with the root of its '
+      'class tree, which holds no pupil; the count of classes only (#251)',
+      () async {
+        final (result, text) = await status(lvs: SwitchState.on);
+
+        expect(result.isError, isNot(true));
+        expect(
+          text,
+          contains(
+            '\nSettings: extension settings (all filled in)\n'
+            'Leerlingvolgsysteem: on; access: yes (the account may see 2 '
+            'classes in the LVS)\n'
+            'Server version: ',
+          ),
+        );
+        expect(server.lvs.calls, ['POST /?module=LVS&file=treeBuilder id=0']);
+        expect(server.lvs.reads, [FakeLvsRead.tree]);
+      },
+    );
+
+    test('on, and the LVS lists one class beside nodes that are no classes: '
+        'access, with 1 class; no name of a class or a node (#251)', () async {
+      server.lvs.tree = 'tree/root_other_nodes.json';
+
+      final (_, text) = await status(lvs: SwitchState.on);
+
+      expect(
+        text,
+        contains(
+          '\nLeerlingvolgsysteem: on; access: yes (the account may see 1 '
+          'class in the LVS)\n',
+        ),
+      );
+      expect(text, isNot(contains('3C')));
+      expect(text, isNot(contains('Testknoop')));
+      expect(text, isNot(contains('900103')));
+    });
+
+    test('on, and the LVS answers but lists no class: no access, as its '
+        'tools will find no pupil, with what to do (#251)', () async {
+      server.lvs.tree = 'tree/root_no_classes.json';
+
       final (result, text) = await status(lvs: SwitchState.on);
 
       expect(result.isError, isNot(true));
       expect(
         text,
         contains(
-          '\nSettings: extension settings (all filled in)\n'
-          'Leerlingvolgsysteem: on; access: yes (the LVS answers its class '
-          'tree)\n'
+          '\nLeerlingvolgsysteem: on; access: NO. The LVS answers this '
+          'account, but lists no class it may see: its tools will find no '
+          "pupil. If the account should see pupils, ask the school's "
+          'Smartschool administrator for access to their classes in the LVS; '
+          'else turn off "Leerlingvolgsysteem" (SMARTSCHOOL_LVS) in the '
+          'Smartschool extension settings in Claude Desktop (Settings → '
+          'Extensions), then restart Claude Desktop.\n'
           'Server version: ',
         ),
       );
-      expect(server.lvs.calls, ['POST /?module=LVS&file=treeBuilder id=0']);
+      expect(text, isNot(contains('Klassen')));
       expect(server.lvs.reads, [FakeLvsRead.tree]);
     });
 
@@ -1027,8 +1072,8 @@ void main() {
         expect(
           text,
           contains(
-            '\nLeerlingvolgsysteem: on; access: yes (the LVS answers its '
-            'class tree)\n'
+            '\nLeerlingvolgsysteem: on; access: yes (the account may see 2 '
+            'classes in the LVS)\n'
             'Leerlingvolgsysteem: notities schrijven: off: its tools are not '
             'offered. For an account with $rights: turn on $writeSwitch, with '
             '"Leerlingvolgsysteem" (SMARTSCHOOL_LVS) on too, $where. '
@@ -1117,6 +1162,65 @@ void main() {
           'for the right; else turn off $writeSwitch $where.\n',
         ),
       );
+    });
+
+    test('on, while the LVS lists no class the account may see: no '
+        'access, as its tools work with those of "Leerlingvolgsysteem"; '
+        'the note categories not read (#251)', () async {
+      server.lvs.tree = 'tree/root_no_classes.json';
+
+      final (result, text) = await status(
+        lvs: SwitchState.on,
+        lvsWrite: SwitchState.on,
+      );
+
+      expect(result.isError, isNot(true));
+      expect(
+        text,
+        contains(
+          '\nLeerlingvolgsysteem: on; access: NO. The LVS answers this '
+          'account, but lists no class it may see: its tools will find no '
+          'pupil.',
+        ),
+      );
+      expect(
+        text,
+        contains(
+          '\nLeerlingvolgsysteem: notities schrijven: on; access: NO, as '
+          'Leerlingvolgsysteem has none (see its line): these tools work '
+          'with its tools. Their own rights were not checked.\n'
+          'Server version: ',
+        ),
+      );
+      expect(server.lvs.reads, [FakeLvsRead.tree]);
+    });
+
+    test('on, while the LVS refuses its class tree: no access, the note '
+        'categories not read (#251)', () async {
+      server.lvs.refusal = FakeLvsRefusal.forbidden;
+
+      final (_, text) = await status(
+        lvs: SwitchState.on,
+        lvsWrite: SwitchState.on,
+      );
+
+      expect(
+        text,
+        contains(
+          '\nLeerlingvolgsysteem: on; access: NO. The LVS refused its class '
+          'tree to this account',
+        ),
+      );
+      expect(
+        text,
+        contains(
+          '\nLeerlingvolgsysteem: notities schrijven: on; access: NO, as '
+          'Leerlingvolgsysteem has none (see its line): these tools work '
+          'with its tools. Their own rights were not checked.\n',
+        ),
+      );
+      expect(server.lvs.reads, [FakeLvsRead.tree]);
+      expect(text, isNot(contains(fakeLvsNoAccessName)));
     });
 
     test('on, its categories refused by the LVS: no access, without '

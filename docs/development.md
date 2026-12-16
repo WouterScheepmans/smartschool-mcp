@@ -340,10 +340,12 @@ the library's `checkAccess`, which reads the teachers for report management
 and the account's own gradebooks for gradebook management: access means
 both parts, and the line names the part an account with only one lacks; for
 the presences, `getConfig`, where access means that the account may record
-presences for at least one class; for the LVS, the library's `checkAccess`,
-the root of its class tree, which holds no pupil: access means that the LVS
-answers it, as the library does not tell how many classes it lists,
-yvanvds/dartschool#184; for writing a note in the LVS,
+presences for at least one class; for the LVS, the library's
+`checkAccessDetails`, the root of its class tree, which holds no pupil:
+access means that the LVS answers it and lists at least one class
+(yvanvds/dartschool#184, #251), the line gives their count only, and a root
+that lists no class is no access, as the tools would find no pupil; for
+writing a note in the LVS,
 `getCategoryRights`, the note categories with the account's write rights,
 which hold no pupil: access means at least one category the account may
 write in for a class, and the line gives counts only). When the switch is
@@ -351,7 +353,9 @@ off, the line of a switch for sensitive data adds what turning it on means
 (`OptInTools.caution`: for the LVS, with a link to the guide's privacy
 section). For a group that needs another switch on too, the line says so:
 off, how to turn both on; on while the other is off, that its tools are not
-offered and why, without checking access. An answer that cannot tell
+offered and why, without checking access; on while the other's check found
+no access, no access either, without its own check, as its tools work with
+the other's (#251). An answer that cannot tell
 (for Skore, one the server could not use) is reported as access that could
 not be checked. Registering the tools only once access is detected
 (`notifications/tools/list_changed`) was not chosen: the server logs in at

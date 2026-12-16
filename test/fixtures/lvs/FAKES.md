@@ -71,6 +71,7 @@ school), it goes here too.
 - `Testsectie` — a section of a pupil's file in the LVS (#160)
 - `Testrichting` — the description of a class (#160)
 - `Klassen` — Smartschool's own title of the root of the LVS's class tree (#160)
+- `Testknoop` — a node of the root of the LVS's class tree that is not a class (yvanvds/dartschool#184, smartschool-mcp#251)
 - `Niet beschikbaar` — Smartschool's own name of the LVS's placeholder pupil (#160)
 - `Klas niet gekend` — Smartschool's own class of that placeholder (#160)
 - `Testperiode 2` — a second period of the support plans (#163)

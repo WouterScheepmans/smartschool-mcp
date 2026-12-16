@@ -586,7 +586,11 @@ or a redirect to the start page) says that the account may have no access to
 the LVS or may not see this pupil, and `smartschool_status` checks access
 with the root of the LVS's class tree, which holds no pupil: what the LVS
 answers an account without access was not captured
-(yvanvds/dartschool#168). #159 is the live check.
+(yvanvds/dartschool#168). The check counts the classes the root lists
+(the library's `checkAccessDetails`, #251): access takes at least one, and
+the line gives the count, never a class's name or id; an account the LVS
+answers with no class has no access, as the tools would find no pupil. #159
+is the live check.
 
 The tools that write a note (`lib/src/lvs/lvs_note_writes.dart`) keep these
 rules, and add their own: the switch of their own, off by default, whose
@@ -598,7 +602,10 @@ will be first, and for a delete to show the note and say that the delete is
 final; a write that goes out once; and an answer and a log that hold none of
 the note's texts. `smartschool_status` checks the
 write right with the note categories, which hold no pupil, and says how
-many categories and classes, never their names. #250 is the live check.
+many categories and classes, never their names; when the LVS lists no
+class the account may see (or refuses its class tree), the line of the
+writes says no access without reading the categories, as the tools find
+the pupil with the reading tools. #250 is the live check.
 
 ### Helpers and tests
 

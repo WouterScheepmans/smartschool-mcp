@@ -226,25 +226,40 @@ String lvsFix(CredentialSource source) =>
     '${source.restart}';
 
 /// Whether the account can read the LVS, for `smartschool_status`: one
-/// cheap read that holds no pupil, the root of the LVS's class tree
-/// ([LvsService.checkAccess]).
+/// cheap read that holds no pupil, the root of the LVS's class tree, with
+/// the number of classes it lists ([LvsService.checkAccessDetails],
+/// yvanvds/dartschool#184; #251).
 ///
-/// Access when the LVS answers it; no access when it refuses it. The
-/// library tells only that, not how many classes the root lists, so an
-/// account that may see no class at all counts as having access
-/// (yvanvds/dartschool#184). An answer the library cannot read is a
-/// [ToolError]: access could not be checked.
+/// Access when the LVS answers it and lists at least one class; no access
+/// when it refuses it, or lists no class: the account may open the LVS,
+/// but sees no pupil, so the tools would find no one. The line gives the
+/// count only, never a class's name or id. An answer the library cannot
+/// read is a [ToolError]: access could not be checked.
 ///
 /// Throws a `SmartschoolProblem` when it cannot log in or reach
 /// Smartschool.
 Future<AccessCheck> checkLvsAccess(SmartschoolSession session) async {
-  final access = await withLvs(session, (lvs) => lvs.checkAccess());
-  if (access) {
-    return const AccessCheck.granted('the LVS answers its class tree');
+  final access = await withLvs(session, (lvs) => lvs.checkAccessDetails());
+  final source = session.source;
+  if (!access.granted) {
+    return AccessCheck.denied(
+      'The LVS refused its class tree to this account, as for an account '
+      'without $lvsRights. If so, ${lvsFix(source)}.',
+    );
   }
-  return AccessCheck.denied(
-    'The LVS refused its class tree to this account, as for an account '
-    'without $lvsRights. If so, ${lvsFix(session.source)}.',
+  final classes = access.classCount;
+  if (classes < 1) {
+    return AccessCheck.denied(
+      'The LVS answers this account, but lists no class it may see: its '
+      'tools will find no pupil. If the account should see pupils, ask the '
+      "school's Smartschool administrator for access to their classes in "
+      'the LVS; else turn off ${source.name(Setting.lvs)} ${source.where}, '
+      'then ${source.restart}.',
+    );
+  }
+  return AccessCheck.granted(
+    'the account may see $classes ${classes == 1 ? 'class' : 'classes'} in '
+    'the LVS',
   );
 }
 
