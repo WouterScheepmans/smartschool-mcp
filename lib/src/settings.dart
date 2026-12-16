@@ -80,6 +80,20 @@ enum Setting {
     required: false,
     forLogin: false,
     isSwitch: true,
+  ),
+
+  /// The switch for the LVS tools that write a note in a pupil's file
+  /// (`lib/src/lvs/lvs_note_writes.dart`, #246). Letting an AI assistant
+  /// write in a pupil's file is another choice than letting it read the
+  /// file, so it has a switch of its own; its tools are offered only when
+  /// [lvs] is on too (`OptInTools.requires`). Off by default.
+  lvsWrite(
+    'Leerlingvolgsysteem: notities schrijven',
+    'SMARTSCHOOL_LVS_WRITE',
+    'lvs_write',
+    required: false,
+    forLogin: false,
+    isSwitch: true,
   );
 
   const Setting(

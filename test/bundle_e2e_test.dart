@@ -47,6 +47,21 @@ final _lvsTools = [
     tool.definition.name,
 ];
 
+/// The tools of the manifest that the server offers only with the switches
+/// "Leerlingvolgsysteem" and "Leerlingvolgsysteem: notities schrijven" on
+/// (#246, #247).
+final _lvsWriteTools = [
+  for (final tool in lvsWriteOptIn(
+    SmartschoolSession(const ExtensionSettings()),
+    SwitchState.on,
+    lvs: lvsOptIn(
+      SmartschoolSession(const ExtensionSettings()),
+      SwitchState.on,
+    ),
+  ).tools)
+    tool.definition.name,
+];
+
 /// What `smartschool_status` calls the settings: on Linux, where there is
 /// no Claude Desktop, the server words them for the MCP client (#199).
 final _settingsLabel = Platform.isLinux
@@ -187,13 +202,15 @@ void main() {
     expect(_skoreTools, hasLength(8));
     expect(_presenceTools, hasLength(4));
     expect(_lvsTools, hasLength(6));
+    expect(_lvsWriteTools, hasLength(4));
     expect(
       [for (final tool in tools) (tool as Map)['name']],
       [
         for (final tool in manifest['tools'] as List)
           if (!_skoreTools.contains((tool as Map)['name']) &&
               !_presenceTools.contains(tool['name']) &&
-              !_lvsTools.contains(tool['name']))
+              !_lvsTools.contains(tool['name']) &&
+              !_lvsWriteTools.contains(tool['name']))
             tool['name'],
       ],
     );
@@ -259,7 +276,8 @@ void main() {
       [
         for (final tool in manifest['tools'] as List)
           if (!_presenceTools.contains((tool as Map)['name']) &&
-              !_lvsTools.contains(tool['name']))
+              !_lvsTools.contains(tool['name']) &&
+              !_lvsWriteTools.contains(tool['name']))
             tool['name'],
       ],
     );
@@ -311,7 +329,8 @@ void main() {
       [
         for (final tool in manifest['tools'] as List)
           if (!_skoreTools.contains((tool as Map)['name']) &&
-              !_lvsTools.contains(tool['name']))
+              !_lvsTools.contains(tool['name']) &&
+              !_lvsWriteTools.contains(tool['name']))
             tool['name'],
       ],
     );
@@ -351,7 +370,9 @@ void main() {
       [for (final tool in all) (tool as Map)['name']],
       [
         for (final tool in manifest['tools'] as List)
-          if (!_lvsTools.contains((tool as Map)['name'])) tool['name'],
+          if (!_lvsTools.contains((tool as Map)['name']) &&
+              !_lvsWriteTools.contains(tool['name']))
+            tool['name'],
       ],
     );
     await both.stop();
@@ -359,8 +380,9 @@ void main() {
 
   test('installed with "Leerlingvolgsysteem" ticked: Claude Desktop passes '
       'it as true, and the server offers the LVS tools last, read-only, and '
-      'says the switch is on; with "Skore-beheer" and "Aanwezigheden" ticked '
-      'too, every tool of the manifest (#153)', () async {
+      'says the switch is on; with "Skore-beheer", "Aanwezigheden" and '
+      '"Leerlingvolgsysteem: notities schrijven" ticked too, every tool of '
+      'the manifest (#153, #246)', () async {
     final home = await tempHome();
     final required = {
       for (final MapEntry(:key, :value) in fields().entries)
@@ -386,7 +408,8 @@ void main() {
       [
         for (final tool in manifest['tools'] as List)
           if (!_skoreTools.contains((tool as Map)['name']) &&
-              !_presenceTools.contains(tool['name']))
+              !_presenceTools.contains(tool['name']) &&
+              !_lvsWriteTools.contains(tool['name']))
             tool['name'],
       ],
     );
@@ -417,6 +440,7 @@ void main() {
       Setting.skore.fileKey: 'true',
       Setting.presence.fileKey: 'true',
       Setting.lvs.fileKey: 'true',
+      Setting.lvsWrite.fileKey: 'true',
     }, home);
     await all.initialize();
     final allTools = (await all.request('tools/list'))['tools'] as List;
@@ -425,6 +449,77 @@ void main() {
       [for (final tool in manifest['tools'] as List) (tool as Map)['name']],
     );
     await all.stop();
+  });
+
+  test('installed with "Leerlingvolgsysteem: notities schrijven" ticked: '
+      'Claude Desktop passes it as true; alone it offers no tool, and the '
+      'server says why; with "Leerlingvolgsysteem" ticked too, its tools '
+      'come after the LVS tools, the write, the edit and the delete marked '
+      'for approval (#246 to #248)', () async {
+    final home = await tempHome();
+    final required = {
+      for (final MapEntry(:key, :value) in fields().entries)
+        if (value['required'] == true) key: ' ',
+    };
+    final untouched = claudeDesktopConfig(
+      manifest,
+      extensionPath: bundle.path,
+      userConfig: required,
+      home: home.path,
+    );
+    expect(untouched?.env[Setting.lvsWrite.envVar], 'false');
+
+    final alone = await startInstalled({
+      ...required,
+      Setting.lvsWrite.fileKey: 'true',
+    }, home);
+    await alone.initialize();
+    final aloneTools = (await alone.request('tools/list'))['tools'] as List;
+    expect([
+      for (final tool in aloneTools) (tool as Map)['name'],
+    ], everyElement(isNot(isIn([..._lvsTools, ..._lvsWriteTools]))));
+    final (_, aloneStatus) = await alone.callTool('smartschool_status');
+    expect(
+      aloneStatus,
+      contains(
+        '\nLeerlingvolgsysteem: notities schrijven: on, but its tools are not '
+        'offered, as ',
+      ),
+    );
+    await alone.stop();
+
+    final both = await startInstalled({
+      ...required,
+      Setting.lvs.fileKey: 'true',
+      Setting.lvsWrite.fileKey: 'true',
+    }, home);
+    await both.initialize();
+    final tools = ((await both.request('tools/list'))['tools'] as List)
+        .cast<Map<String, Object?>>();
+    expect([for (final tool in tools) tool['name']].skip(tools.length - 10), [
+      ..._lvsTools,
+      ..._lvsWriteTools,
+    ]);
+    // The write, the edit and the delete of a note (#246 to #248).
+    for (final tool in tools.skip(tools.length - 3)) {
+      expect(
+        tool['annotations'],
+        allOf(
+          containsPair('readOnlyHint', false),
+          containsPair('destructiveHint', true),
+        ),
+        reason: '${tool['name']}',
+      );
+    }
+    final (_, text) = await both.callTool('smartschool_status');
+    expect(
+      text,
+      contains(
+        '\nLeerlingvolgsysteem: notities schrijven: on; access not checked, '
+        'as the connection does not work.\n',
+      ),
+    );
+    await both.stop();
   });
 
   test('installed with the 6-digit code of the app in "2FA-sleutel": the '

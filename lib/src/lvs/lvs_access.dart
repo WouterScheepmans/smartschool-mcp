@@ -21,8 +21,11 @@ import '../tools/server_tool.dart';
 // (#153; the library's own are in its doc/lvs-privacy.md,
 // yvanvds/dartschool#159):
 //
-// - Read-only. No LVS write tool, now or later, without an issue that
-//   discusses it. The library sends only its reads, by an allowlist.
+// - Reads, and the writes of a note behind a switch of their own (#246,
+//   `lvs_note_writes.dart`): "Leerlingvolgsysteem: notities schrijven",
+//   offered only with "Leerlingvolgsysteem" on too. No other LVS write
+//   tool without an issue that discusses it. The library sends only its
+//   reads and its writes of one note of one pupil, by two allowlists.
 // - Nothing on disk: no cache folder, no downloads, nothing like the
 //   message text cache. In memory only what one call needs.
 // - Nothing in the log but an error's type and HTTP status
@@ -35,7 +38,8 @@ import '../tools/server_tool.dart';
 // - Errors shown to the user say what to do, not what the answer held
 //   ([lvsToolError]).
 // - Descriptions end with [lvsPrivacyRules].
-// - One pupil per call: no tool reads a whole class's notes or results.
+// - One pupil per call: no tool reads a whole class's notes or results,
+//   nor writes a note for several pupils.
 
 /// What the LVS tools need, as `smartschool_status` names it.
 const lvsRights =
@@ -222,25 +226,40 @@ String lvsFix(CredentialSource source) =>
     '${source.restart}';
 
 /// Whether the account can read the LVS, for `smartschool_status`: one
-/// cheap read that holds no pupil, the root of the LVS's class tree
-/// ([LvsService.checkAccess]).
+/// cheap read that holds no pupil, the root of the LVS's class tree, with
+/// the number of classes it lists ([LvsService.checkAccessDetails],
+/// yvanvds/dartschool#184; #251).
 ///
-/// Access when the LVS answers it; no access when it refuses it. The
-/// library tells only that, not how many classes the root lists, so an
-/// account that may see no class at all counts as having access
-/// (yvanvds/dartschool#184). An answer the library cannot read is a
-/// [ToolError]: access could not be checked.
+/// Access when the LVS answers it and lists at least one class; no access
+/// when it refuses it, or lists no class: the account may open the LVS,
+/// but sees no pupil, so the tools would find no one. The line gives the
+/// count only, never a class's name or id. An answer the library cannot
+/// read is a [ToolError]: access could not be checked.
 ///
 /// Throws a `SmartschoolProblem` when it cannot log in or reach
 /// Smartschool.
 Future<AccessCheck> checkLvsAccess(SmartschoolSession session) async {
-  final access = await withLvs(session, (lvs) => lvs.checkAccess());
-  if (access) {
-    return const AccessCheck.granted('the LVS answers its class tree');
+  final access = await withLvs(session, (lvs) => lvs.checkAccessDetails());
+  final source = session.source;
+  if (!access.granted) {
+    return AccessCheck.denied(
+      'The LVS refused its class tree to this account, as for an account '
+      'without $lvsRights. If so, ${lvsFix(source)}.',
+    );
   }
-  return AccessCheck.denied(
-    'The LVS refused its class tree to this account, as for an account '
-    'without $lvsRights. If so, ${lvsFix(session.source)}.',
+  final classes = access.classCount;
+  if (classes < 1) {
+    return AccessCheck.denied(
+      'The LVS answers this account, but lists no class it may see: its '
+      'tools will find no pupil. If the account should see pupils, ask the '
+      "school's Smartschool administrator for access to their classes in "
+      'the LVS; else turn off ${source.name(Setting.lvs)} ${source.where}, '
+      'then ${source.restart}.',
+    );
+  }
+  return AccessCheck.granted(
+    'the account may see $classes ${classes == 1 ? 'class' : 'classes'} in '
+    'the LVS',
   );
 }
 

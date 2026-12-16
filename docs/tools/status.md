@@ -31,6 +31,9 @@ setting it probably means, never its value (see
 Each opt-in switch gets a line: off, with how to turn it on and for whom; or
 on, with whether the account has the rights, checked with a cheap read once
 the connection works (see [Opt-in tools](../development.md#opt-in-tools)).
+A switch whose tools need another switch on too, such as "Leerlingvolgsysteem:
+notities schrijven" with "Leerlingvolgsysteem" (#246), says so: off, to turn
+both on; on while the other is off, that its tools are not offered and why.
 
 It shows the download folder, where it was set, and whether it is writable
 (see [Saving files](../development.md#saving-files)).

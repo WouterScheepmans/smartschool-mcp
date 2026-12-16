@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Hand-written for #248, in the shape of the library's notewrites/deleted.xml
+  (yvanvds/dartschool#258, #262, hand-written in the shape the research of
+  #262 wrote down): the answer of the XML dispatcher to the delete of a
+  pupil's note (lvs_items/delItem, itemType 1), the action updateDelItems
+  of the subsystem lvs. check 1 confirms the command for that itemID; the
+  LVS answers it for an older ID of an edited note too, and leaves that
+  note. The fake LVS answers a delete with it, with the ID of the note
+  deleted in place of 900331; with its check 0 when it does not confirm the
+  delete.
+-->
+<server>
+  <response>
+    <status>ok</status>
+    <actions>
+      <action>
+        <subsystem>lvs</subsystem>
+        <command>updateDelItems</command>
+        <data>
+          <handler>
+            <check>1</check>
+            <itemID>900331</itemID>
+            <itemType>1</itemType>
+          </handler>
+        </data>
+      </action>
+    </actions>
+  </response>
+</server>

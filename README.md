@@ -41,7 +41,7 @@ offered only when the switch is on; every switch is off by default (see
 | [Gradebook (Puntenboek)](docs/tools/gradebook.md) | Your gradebooks in Skore: evaluations, grades, feedback, report comments, project ratings | | 12 |
 | [Skore administration](docs/tools/skore.md) | Teachers per course and shared gradebooks, for Skore administrators | "Skore-beheer" (`SMARTSCHOOL_SKORE`) | 8 |
 | [Presences](docs/tools/presences.md) | Half-day presences of classes: late and present | "Aanwezigheden" (`SMARTSCHOOL_PRESENCE`) | 4 |
-| [Pupil tracking system (LVS)](docs/tools/lvs.md) | A pupil's file: notes, results, support plan, absences; read only | "Leerlingvolgsysteem" (`SMARTSCHOOL_LVS`) | 6 |
+| [Pupil tracking system (LVS)](docs/tools/lvs.md) | A pupil's file: notes, results, support plan, absences; and, with a switch of its own, writing, changing and deleting a note, with its attachments | "Leerlingvolgsysteem" (`SMARTSCHOOL_LVS`); to write, "Leerlingvolgsysteem: notities schrijven" (`SMARTSCHOOL_LVS_WRITE`) too | 10 |
 
 ## Changes and approval
 
@@ -67,9 +67,11 @@ Many tools only read. Those that change Smartschool share these rules:
   assignments, appointments, to-do's and planned lesson clusters are moved
   to a trash in Smartschool, where you restore them in Smartschool itself
   (lesfiches also with `restore_lesfiches`). No tool empties a trash. The
-  exceptions are `delete_year_plan` and `delete_my_group`: a year plan of
-  Lesfiches and an own group of "Mijn groepen" have no trash, so they are
-  deleted, and their descriptions say so; the lesfiches in a year plan stay.
+  exceptions are `delete_year_plan`, `delete_my_group` and
+  `delete_lvs_note`: a year plan of Lesfiches, an own group of "Mijn
+  groepen" and a note in a pupil's file in the LVS have no trash, so they
+  are deleted, for good, and their descriptions say so; the lesfiches in a
+  year plan stay.
 
 ## Development
 

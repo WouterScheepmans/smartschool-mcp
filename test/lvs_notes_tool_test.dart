@@ -48,23 +48,25 @@ const _janFileCall = 'GET /LVS/Spotlight/900001?classID=900101';
 /// (`notes/category.xml`, `subcategory.xml`, `subcategory_deep.xml`), the
 /// first of each of its categories read with the category.
 const _talk =
-    '- 2030-11-05 | Testsubcategorie (category_id 900402) | Testgesprek met '
-    'Koen Wouters. | by Jacobs Els | new\n'
+    '- 2030-11-05 | note_id 900303 | Testsubcategorie (category_id 900402) | '
+    'Testgesprek met Koen Wouters. | by Jacobs Els | new | may not edit or '
+    'delete\n'
     '  Testveld afspraken:\n'
     '    Testafspraak een.\n'
     '    Testafspraak twee.';
 
 /// A note just after midnight in Belgian time: 22:30 UTC the day before.
 const _midnight =
-    '- 2030-10-15 | Testcategorie (category_id 900401) | (no title) | by '
-    'Peeters Piet\n'
+    '- 2030-10-15 | note_id 900306 | Testcategorie (category_id 900401) | '
+    '(no title) | by Peeters Piet | may edit, not delete\n'
     '  (no field filled in)';
 
 /// The note with a field of every type, as a read of its category shows
 /// it.
 const _everyField =
-    '- 2030-10-01 | Testcategorie (category_id 900401) | Testnotitie over de '
-    'les. | by Peeters Piet | new\n'
+    '- 2030-10-01 | note_id 900301 | Testcategorie (category_id 900401) | '
+    'Testnotitie over de les. | by Peeters Piet | new | may edit, not '
+    'delete\n'
     '  Testveld tekst: Testtekst over het gedrag.\n'
     '  Testveld verslag:\n'
     '    Testverslag met nadruk & meer.\n'
@@ -74,8 +76,8 @@ const _everyField =
     '  Testveld keuze: Testoptie goed\n'
     '  Testveld vinkjes: Testoptie een, Testoptie twee\n'
     '  Testveld lijst: Testoptie & meer\n'
-    '  Testveld bijlagen: Testbijlage.pdf, Testfoto.jpg (attachments, by '
-    'name only)\n'
+    '  Testveld bijlagen: Testbijlage.pdf (attachment_id 900801), '
+    'Testfoto.jpg (attachment_id 900802) (attachments, not opened)\n'
     '  Testveld datum: 2030-10-23\n'
     '  Testveld vandaag: "current" (as the LVS gives it, no day)\n'
     '  Testveld onbekend (a field of a type the server does not know, as '
@@ -83,15 +85,17 @@ const _everyField =
 
 /// The confidential note, when it is asked for.
 const _confidential =
-    '- 2030-10-08 | Testcategorie (category_id 900401) | Testnotitie '
-    'vertrouwelijk. | by Dupré Céline | vertrouwelijk (confidential)\n'
+    '- 2030-10-08 | note_id 900302 | Testcategorie (category_id 900401) | '
+    'Testnotitie vertrouwelijk. | by Dupré Céline | vertrouwelijk '
+    '(confidential) | may not edit or delete\n'
     '  Testveld verslag: Testnotitie, vertrouwelijk.';
 
 /// The note of a sub-category under a heading, as a read of its category
 /// names it (its own answer has no category name: catInfo gives it).
 const _deep =
-    '- 2030-09-20 | Testsubcategorie (category_id 900404) | Testnotitie '
-    'zonder categorienaam. | by Peeters Piet\n'
+    '- 2030-09-20 | note_id 900304 | Testsubcategorie (category_id 900404) | '
+    'Testnotitie zonder categorienaam. | by Peeters Piet | may edit, not '
+    'delete\n'
     '  Testveld tekst: Testtekst in een oudere vorm.';
 
 /// What the confidential note is: none of it may show when it is left out.
@@ -234,11 +238,12 @@ void main() {
         'LVS, school year 2030-2031, in all note categories, newest first.\n'
         '$_talk\n'
         '$_midnight\n'
-        '- 2030-10-01 | Testcategorie (category_id 900401) | Testnotitie over '
-        'de les. | by Peeters Piet | new\n'
+        '- 2030-10-01 | note_id 900301 | Testcategorie (category_id 900401) | '
+        'Testnotitie over de les. | by Peeters Piet | new | may edit, not '
+        'delete\n'
         '  Testveld tekst: Testtekst over het gedrag.\n'
-        '- 2030-09-20 | category_id 900404 | Testnotitie zonder '
-        'categorienaam. | by Peeters Piet\n'
+        '- 2030-09-20 | note_id 900304 | category_id 900404 | Testnotitie '
+        'zonder categorienaam. | by Peeters Piet | may edit, not delete\n'
         '  Testveld tekst: Testtekst in een oudere vorm.\n'
         'Shown: 4 of the 5 notes. Left out: $_oneConfidential.',
       );
@@ -283,8 +288,9 @@ void main() {
         text,
         'The notes of the pupil with pupil_id 900001 (class_id 900101) in the '
         'LVS, school year 2029-2030, in all note categories, newest first.\n'
-        '- 2030-03-12 | Testcategorie (category_id 900401) | Testnotitie van '
-        'vorig schooljaar. | by Peeters Piet\n'
+        '- 2030-03-12 | note_id 900305 | Testcategorie (category_id 900401) | '
+        'Testnotitie van vorig schooljaar. | by Peeters Piet | may not edit '
+        'or delete\n'
         '  (no field filled in)\n'
         '1 note in total, shown.',
       );
@@ -304,8 +310,9 @@ void main() {
         text,
         contains(
           '\n$_midnight\n'
-          '- 2030-10-08 | Testcategorie (category_id 900401) | Testnotitie '
-          'vertrouwelijk. | by Dupré Céline | vertrouwelijk (confidential)\n'
+          '- 2030-10-08 | note_id 900302 | Testcategorie (category_id '
+          '900401) | Testnotitie vertrouwelijk. | by Dupré Céline | '
+          'vertrouwelijk (confidential) | may not edit or delete\n'
           '  Testveld verslag: Testnotitie, vertrouwelijk.\n'
           '- 2030-10-01 | ',
         ),
@@ -492,8 +499,9 @@ void main() {
         'The notes of the pupil with pupil_id 900001 (class_id 900101) in the '
         'LVS, school year 2029-2030, in Testcategorie (category_id 900401) '
         'and its sub-categories, newest first.\n'
-        '- 2030-03-12 | Testcategorie (category_id 900401) | Testnotitie van '
-        'vorig schooljaar. | by Peeters Piet\n'
+        '- 2030-03-12 | note_id 900305 | Testcategorie (category_id 900401) | '
+        'Testnotitie van vorig schooljaar. | by Peeters Piet | may not edit '
+        'or delete\n'
         '  Testveld tekst: Testtekst van vorig schooljaar.\n'
         '1 note in total, shown.',
       );

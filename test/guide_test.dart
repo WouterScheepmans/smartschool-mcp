@@ -25,6 +25,7 @@ import 'package:smartschool_mcp/src/client_app.dart';
 import 'package:smartschool_mcp/src/downloads/download_folder.dart';
 import 'package:smartschool_mcp/src/install.dart';
 import 'package:smartschool_mcp/src/lvs/lvs_access.dart';
+import 'package:smartschool_mcp/src/lvs/lvs_note_writes.dart';
 import 'package:smartschool_mcp/src/lvs/lvs_notes.dart';
 import 'package:smartschool_mcp/src/lvs/lvs_opt_in.dart';
 import 'package:smartschool_mcp/src/lvs/lvs_results.dart';
@@ -684,8 +685,9 @@ void main() {
       );
     });
 
-    test('says Claude only reads, one pupil per call: every tool is '
-        'read-only, and every tool about a pupil takes one pupil_id', () {
+    test('says Claude only reads, one pupil per call, unless the switch to '
+        'write is on too: every tool is read-only, and every tool about a '
+        'pupil takes one pupil_id', () {
       for (final MapEntry(key: name, value: tool) in tools.entries) {
         expect(tool.toolAnnotations?.readOnlyHint, isTrue, reason: name);
         expect(tool.description, contains(lvsPrivacyRules), reason: name);
@@ -704,13 +706,24 @@ void main() {
           for (final tool in manifest['tools'] as List)
             if (((tool as Map)['name'] as String).contains('lvs')) tool['name'],
         ],
-        tools.keys,
-        reason: 'no LVS tool but the ones that read',
+        [
+          ...tools.keys,
+          'read_lvs_note_template',
+          'add_lvs_note',
+          'edit_lvs_note',
+          'delete_lvs_note',
+        ],
+        reason:
+            'no LVS tool but the ones that read, and those that write a '
+            'note behind a switch of their own (#246, #247, #248)',
       );
       expect(
         section,
         allOf(
-          contains('Claude kan in het LVS niets veranderen: het leest alleen.'),
+          contains(
+            'Met alleen **Leerlingvolgsysteem** aan leest Claude in het LVS '
+            'alleen: het kan er niets veranderen.',
+          ),
           contains(
             'Claude leest één leerling per keer, nooit de notities of '
             'resultaten van een hele klas tegelijk.',
@@ -724,13 +737,19 @@ void main() {
         expect(
           part,
           allOf(
-            contains('$assistant kan in het LVS niets veranderen'),
+            contains(
+              'leest $assistant in het LVS alleen: het kan er niets '
+              'veranderen.',
+            ),
             contains('**Vraag naar één leerling per keer,**'),
           ),
           reason: assistant,
         );
       }
-      expect(chatGptSection, contains('ChatGPT kan in het LVS niets'));
+      expect(
+        chatGptSection,
+        contains('leest ChatGPT in het LVS alleen: het kan er niets'),
+      );
     });
 
     test('says what is left out unless asked, and how to get it, as the '
@@ -1002,6 +1021,243 @@ void main() {
       expect(helpers, isNotEmpty);
       for (final helper in helpers) {
         expect(page, contains('`$helper`'), reason: helper);
+      }
+    });
+  });
+
+  group('writing a note in the pupil tracking system (Leerlingvolgsysteem: '
+      'notities schrijven), as its tools are built (#246)', () {
+    final chatGpt = _read(_chatGptGuidePath).replaceAll(RegExp(r'\s+'), ' ');
+    late final section = _subsection(
+      text,
+      '### Leerlingvolgsysteem: notities schrijven',
+    );
+    late final privacy = _subsection(text, '### Het leerlingvolgsysteem');
+    late final chatGptSection = _subsection(
+      chatGpt,
+      '### Leerlingvolgsysteem: notities schrijven',
+    );
+    late final chatGptPrivacy = _subsection(
+      chatGpt,
+      '### Het leerlingvolgsysteem',
+    );
+    final session = SmartschoolSession(const ExtensionSettings());
+    tearDownAll(session.close);
+    final optIn = lvsWriteOptIn(
+      session,
+      SwitchState.on,
+      lvs: lvsOptIn(session, SwitchState.on),
+    );
+    final tools = {
+      for (final tool in optIn.tools) tool.definition.name: tool.definition,
+    };
+    const anchor = '#leerlingvolgsysteem-notities-schrijven';
+
+    test('is behind a switch of its own, off by default and only with '
+        '"Leerlingvolgsysteem" on too, which both guides explain and send to '
+        'the privacy section first', () {
+      expect(optIn.setting, Setting.lvsWrite);
+      expect(optIn.requires?.setting, Setting.lvs);
+      expect(tools.keys, [
+        'read_lvs_note_template',
+        'add_lvs_note',
+        'edit_lvs_note',
+        'delete_lvs_note',
+      ]);
+      expect(_gitHubAnchor(Setting.lvsWrite.formTitle), anchor.substring(1));
+      expect(
+        text.substring(0, text.indexOf('## Inhoud')),
+        contains(
+          '- **Leerlingvolgsysteem: notities schrijven**, alleen als jij en je '
+          'school dat willen, en alleen samen met **Leerlingvolgsysteem**',
+        ),
+      );
+      expect(
+        section,
+        allOf(
+          contains(
+            'Alleen met **Leerlingvolgsysteem: notities schrijven** én '
+            '**Leerlingvolgsysteem** aan. Het staat standaard uit',
+          ),
+          contains(
+            'lees eerst [Veiligheid en privacy](#8-veiligheid-en-privacy)',
+          ),
+        ),
+      );
+      expect(text, contains('($anchor)'));
+      expect(
+        chatGptSection,
+        allOf(
+          contains(
+            'Alleen met `${Setting.lvsWrite.envVar}` én '
+            '`${Setting.lvs.envVar}` op `true`',
+          ),
+          contains('[Het leerlingvolgsysteem](#het-leerlingvolgsysteem)'),
+          contains('(installatie.md$anchor)'),
+        ),
+      );
+      expect(lvsWriteCaution, contains(lvsPrivacyGuideUrl));
+    });
+
+    test('says Claude shows the note first and writes it only after the '
+        "user's yes, only what the user dictated or approved, as the tools' "
+        'descriptions and annotations do', () {
+      expect(
+        tools['read_lvs_note_template']!.toolAnnotations?.readOnlyHint,
+        isTrue,
+      );
+      final add = tools['add_lvs_note']!;
+      expect(add.toolAnnotations?.destructiveHint, isTrue);
+      expect(
+        add.description,
+        allOf(
+          contains('Write only what the user dictated or approved'),
+          contains('explicitly said yes to that note'),
+        ),
+      );
+      expect(
+        section,
+        allOf(
+          contains('**Pas als jij ja zegt, schrijft Claude de notitie.**'),
+          contains('Het schrijft alleen wat jij dicteerde of goedkeurde'),
+          contains(
+            'de leerling (naam en klas), de categorie, de titel, elk veld met '
+            'zijn naam en wat erin komt, de dag en of ze vertrouwelijk is',
+          ),
+          contains('dan schrijft het ze niet nog eens'),
+          contains(
+            'Wat Claude nog niet kan: een bijlage van een notitie openen, een '
+            'notitie voor meer leerlingen tegelijk, en een notitie aan iemand '
+            'toewijzen.',
+          ),
+        ),
+      );
+      // Attachments (#249): each file to add with its name and size, and
+      // each attachment that will be removed, before the user's yes; as the
+      // descriptions say.
+      expect(
+        add.description,
+        contains('for an attachment field each file with its name and size'),
+      );
+      expect(
+        tools['edit_lvs_note']!.description,
+        contains(
+          'for an attachment field each file to add with its name and size, '
+          'and each attachment that will be removed',
+        ),
+      );
+      expect(
+        section,
+        allOf(
+          contains(
+            'Claude toont eerst elk bestand dat het toevoegt, met zijn naam en '
+            'grootte, en elke bijlage die verdwijnt. **Pas als jij ja zegt, '
+            'past Claude de bijlagen aan.**',
+          ),
+          contains(
+            'Velden die je niet noemt, blijven zoals ze zijn; de bijlagen '
+            'ook, tenzij je vraagt er een toe te voegen of weg te halen.',
+          ),
+        ),
+      );
+      expect(
+        chatGptSection,
+        contains(
+          'ChatGPT toont eerst elk bestand van je pc dat het toevoegt, met '
+          'zijn naam en grootte, en elke bijlage die verdwijnt',
+        ),
+      );
+      // Changing a note (#247): shown as it is and as it will be, after the
+      // user's yes; a note a colleague is editing only when the user then
+      // insists.
+      final edit = tools['edit_lvs_note']!;
+      expect(edit.toolAnnotations?.destructiveHint, isTrue);
+      expect(
+        edit.description,
+        allOf(
+          contains('show the user the note as it is now and as it will be'),
+          contains('explicitly said yes to that change'),
+          contains('explicitly asks to go ahead anyway'),
+        ),
+      );
+      expect(
+        section,
+        allOf(
+          contains('**Pas als jij ja zegt, past Claude de notitie aan.**'),
+          contains(
+            'Daarna toont het de notitie zoals ze is en zoals ze wordt: de '
+            'leerling, de categorie, de titel, elk veld dat verandert met wat '
+            'er nu in staat en wat erin komt, de dag en of ze vertrouwelijk '
+            'is.',
+          ),
+          contains(
+            'Bewerkt een collega de notitie net in Smartschool, dan past '
+            'Claude ze niet aan en zegt het je dat. Alleen als jij dan '
+            'uitdrukkelijk zegt dat het toch moet, neemt Claude de notitie '
+            'over',
+          ),
+        ),
+      );
+      expect(
+        chatGptSection,
+        contains(
+          'ChatGPT toont eerst de notitie zoals ze is en zoals ze wordt, en '
+          'past ze pas aan nadat jij ja zei.',
+        ),
+      );
+      // Deleting a note (#248): for good, shown with the warning first,
+      // after the user's yes, one note per call.
+      final delete = tools['delete_lvs_note']!;
+      expect(delete.toolAnnotations?.destructiveHint, isTrue);
+      expect(
+        delete.description,
+        allOf(
+          contains('for good: the LVS has no trash for notes'),
+          contains('say that the delete is final and cannot be undone'),
+          contains('explicitly said yes to deleting that note'),
+          contains('One note per call.'),
+        ),
+      );
+      expect(
+        section,
+        allOf(
+          contains('**Pas als jij ja zegt, verwijdert Claude de notitie.**'),
+          contains(
+            'de leerling (naam en klas), de dag, de categorie en de titel. '
+            'Het zegt erbij dat je ze niet terugkrijgt.',
+          ),
+          contains('**Een notitie verwijderen is voor altijd.**'),
+        ),
+      );
+      expect(
+        chatGptSection,
+        contains(
+          'Een notitie verwijderen is voor altijd: het LVS heeft geen '
+          'prullenbak. ChatGPT toont eerst de leerling en de dag, de '
+          'categorie en de titel van de notitie, zegt dat je ze niet '
+          'terugkrijgt, en verwijdert ze pas nadat jij ja zei, één notitie '
+          'per keer.',
+        ),
+      );
+      for (final (part, assistant, writeSwitch) in [
+        (privacy, 'Claude', 'Leerlingvolgsysteem: notities schrijven'),
+        (chatGptPrivacy, 'ChatGPT', '`${Setting.lvsWrite.envVar}`'),
+      ]) {
+        expect(
+          part,
+          allOf(
+            contains('**Met $writeSwitch ook '),
+            contains(
+              'schrijft $assistant notities in het dossier van een '
+              "leerling,** waar je collega's ze lezen.",
+            ),
+            contains(
+              '$assistant schrijft alleen wat jij dicteert of goedkeurt, één '
+              'leerling per keer, en pas nadat jij ja zei.',
+            ),
+          ),
+          reason: assistant,
+        );
       }
     });
   });

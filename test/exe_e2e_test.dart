@@ -862,8 +862,8 @@ void main() {
       'titles and descriptions speak of the user (#62). Only the Skore '
       'tools, with "Skore-beheer" on, speak of teachers, as their subject '
       '(#42, #43, #44); the presence tools, with "Aanwezigheden" on, do not '
-      '(#47), nor the LVS tools, with "Leerlingvolgsysteem" on '
-      '(#153)', () async {
+      '(#47), nor the LVS tools, with "Leerlingvolgsysteem" and '
+      '"Leerlingvolgsysteem: notities schrijven" on (#153, #246)', () async {
     final server = await ServerProcess.start(
       exePath,
       environment: {
@@ -871,12 +871,13 @@ void main() {
         Setting.skore.envVar: 'true',
         Setting.presence.envVar: 'true',
         Setting.lvs.envVar: 'true',
+        Setting.lvsWrite.envVar: 'true',
       },
     );
     await server.initialize();
 
     final tools = (await server.request('tools/list'))['tools'] as List;
-    expect(tools, hasLength(102));
+    expect(tools, hasLength(106));
     expect(
       [for (final tool in tools) (tool as Map)['name']],
       containsAll([
@@ -888,6 +889,10 @@ void main() {
         'read_lvs_results',
         'read_lvs_support_plan',
         'read_lvs_absences',
+        'read_lvs_note_template',
+        'add_lvs_note',
+        'edit_lvs_note',
+        'delete_lvs_note',
       ]),
       reason: 'the presence and LVS tools are checked too',
     );
@@ -1710,6 +1715,308 @@ void main() {
       ], _teachersAsSubject.toList());
 
       await server.stop();
+    });
+  });
+
+  group('the opt-in switch "Leerlingvolgsysteem: notities schrijven" '
+      '(#246, #247, #248)', () {
+    const writeTools = [
+      'read_lvs_note_template',
+      'add_lvs_note',
+      'edit_lvs_note',
+      'delete_lvs_note',
+    ];
+
+    Future<List<Map<String, Object?>>> listTools(ServerProcess server) async =>
+        ((await server.request('tools/list'))['tools'] as List)
+            .cast<Map<String, Object?>>();
+
+    test('on, but "Leerlingvolgsysteem" off: no LVS tool is offered, and '
+        'smartschool_status says why and what to do; off, it says how to '
+        'turn it on, with "Leerlingvolgsysteem" on too', () async {
+      final server = await ServerProcess.start(
+        exePath,
+        environment: {
+          ...environmentWithoutSmartschool(),
+          Setting.lvsWrite.envVar: 'true',
+        },
+      );
+      await server.initialize();
+
+      final tools = await listTools(server);
+      expect(tools, hasLength(84));
+      expect([
+        for (final tool in tools) tool['name'],
+      ], everyElement(isNot(contains('lvs'))));
+      final (_, status) = await server.callTool('smartschool_status');
+      expect(
+        status,
+        contains(
+          '\nLeerlingvolgsysteem: notities schrijven: on, but its tools are '
+          'not offered, as '
+          '${_named('Leerlingvolgsysteem', 'SMARTSCHOOL_LVS')} is off: they '
+          'work with its tools. Turn it on too $_whereThenRestart, or turn '
+          'off ${_named('Leerlingvolgsysteem: notities schrijven', 'SMARTSCHOOL_LVS_WRITE')}.\n',
+        ),
+      );
+      await server.stop();
+      expect(
+        await server.stderr,
+        contains(
+          'Leerlingvolgsysteem: notities schrijven: on, no tools offered, as '
+          'Leerlingvolgsysteem is off',
+        ),
+      );
+
+      final off = await ServerProcess.start(
+        exePath,
+        environment: {
+          ...environmentWithoutSmartschool(),
+          Setting.lvs.envVar: 'true',
+          Setting.lvsWrite.envVar: 'false',
+        },
+      );
+      await off.initialize();
+      expect(await listTools(off), hasLength(90));
+      final (_, offStatus) = await off.callTool('smartschool_status');
+      expect(
+        offStatus,
+        contains(
+          '\nLeerlingvolgsysteem: notities schrijven: off: its tools are not '
+          'offered. For an account with the right to write notes in the note '
+          "categories of Smartschool's pupil tracking system (LVS) for pupils "
+          'of their classes, as many teachers have: turn on '
+          '${_named('Leerlingvolgsysteem: notities schrijven', 'SMARTSCHOOL_LVS_WRITE')}, '
+          'with ${_named('Leerlingvolgsysteem', 'SMARTSCHOOL_LVS')} on too, '
+          "$_whereThenRestart. Its tools write, change and delete notes in "
+          "pupils' files in the LVS, where colleagues read them, and add or "
+          'remove the files attached to a note',
+        ),
+      );
+      await off.stop();
+      expect(
+        await off.stderr,
+        contains('Leerlingvolgsysteem: notities schrijven: off'),
+      );
+    });
+
+    test('on, with "Leerlingvolgsysteem": its tools come after the LVS tools '
+        'that read, the template read-only, the write, the edit and the '
+        'delete marked for approval and not to be repeated, with their '
+        'arguments; without settings they name the missing settings, before '
+        'any login, and the log holds nothing of the note', () async {
+      final server = await ServerProcess.start(
+        exePath,
+        environment: {
+          ...environmentWithoutSmartschool(),
+          Setting.lvs.envVar: 'true',
+          Setting.lvsWrite.envVar: 'true',
+        },
+      );
+      await server.initialize();
+
+      final tools = await listTools(server);
+      expect(tools, hasLength(94));
+      expect([for (final tool in tools.skip(90)) tool['name']], writeTools);
+      final byName = {for (final tool in tools) tool['name']: tool};
+      expect(byName['read_lvs_note_template']!['annotations'], {
+        'title': isA<String>(),
+        'readOnlyHint': true,
+        'idempotentHint': true,
+        'openWorldHint': true,
+      });
+      for (final name in ['add_lvs_note', 'edit_lvs_note', 'delete_lvs_note']) {
+        expect(byName[name]!['annotations'], {
+          'title': isA<String>(),
+          'readOnlyHint': false,
+          'destructiveHint': true,
+          'idempotentHint': false,
+          'openWorldHint': true,
+        }, reason: name);
+      }
+      final template = byName['read_lvs_note_template']!['inputSchema'] as Map;
+      expect(template['required'], ['class_id']);
+      expect((template['properties'] as Map).keys, ['class_id', 'category']);
+      final add = byName['add_lvs_note']!['inputSchema'] as Map;
+      expect(add['required'], ['pupil_id', 'class_id', 'category', 'title']);
+      expect((add['properties'] as Map).keys, [
+        'pupil_id',
+        'class_id',
+        'category',
+        'title',
+        'fields',
+        'day',
+        'confidential',
+      ]);
+      final fields = (add['properties'] as Map)['fields'] as Map;
+      expect(fields['type'], 'array');
+      expect((fields['items'] as Map)['required'], ['param_id', 'value']);
+      // An attachment field (#249): paths for a new note, {keep, add} for an
+      // edit.
+      final addValue =
+          ((fields['items'] as Map)['properties'] as Map)['value'] as Map;
+      expect(
+        addValue['anyOf'],
+        contains(
+          equals({
+            'type': 'array',
+            'items': {'type': 'string', 'minLength': 1},
+          }),
+        ),
+      );
+      expect(
+        byName['add_lvs_note']!['description'],
+        contains('an attachment field takes the full paths of files on '),
+      );
+      expect(
+        byName['add_lvs_note']!['description'],
+        allOf(
+          contains(
+            'only call this tool after the user has explicitly said '
+            'yes to that note',
+          ),
+          contains('Write only what the user dictated or approved'),
+          contains('do not call this tool again for it'),
+        ),
+      );
+      final edit = byName['edit_lvs_note']!['inputSchema'] as Map;
+      expect(edit['required'], ['pupil_id', 'class_id', 'category', 'note_id']);
+      expect((edit['properties'] as Map).keys, [
+        'pupil_id',
+        'class_id',
+        'category',
+        'note_id',
+        'school_year',
+        'title',
+        'fields',
+        'day',
+        'confidential',
+        'force',
+      ]);
+      final editValue =
+          ((((edit['properties'] as Map)['fields'] as Map)['items']
+                      as Map)['properties']
+                  as Map)['value']
+              as Map;
+      expect(
+        [
+          for (final schema in editValue['anyOf'] as List)
+            (schema as Map)['type'],
+        ],
+        ['string', 'integer', 'array', 'object'],
+      );
+      expect(
+        byName['edit_lvs_note']!['description'],
+        contains('The attachments of the field that keep leaves out are '),
+      );
+      expect((edit['properties'] as Map)['force'], {
+        'type': 'boolean',
+        'description': contains('explicitly asks'),
+      });
+      expect(
+        byName['edit_lvs_note']!['description'],
+        allOf(
+          contains('show the user the note as it is now and as it will be'),
+          contains('explicitly said yes to that change'),
+          contains('Change only what the user dictated or approved'),
+          contains('Every change gives the note a new note_id'),
+          contains('do not call this tool again for it'),
+        ),
+      );
+      final delete = byName['delete_lvs_note']!['inputSchema'] as Map;
+      expect(delete['required'], [
+        'pupil_id',
+        'class_id',
+        'category',
+        'note_id',
+      ]);
+      expect((delete['properties'] as Map).keys, [
+        'pupil_id',
+        'class_id',
+        'category',
+        'note_id',
+        'school_year',
+      ]);
+      expect(
+        byName['delete_lvs_note']!['description'],
+        allOf(
+          contains('for good: the LVS has no trash for notes'),
+          contains('say that the delete is final and cannot be undone'),
+          contains('explicitly said yes to deleting that note'),
+          contains('One note per call.'),
+          contains('do not call this tool again for it'),
+        ),
+      );
+
+      final (statusError, status) = await server.callTool('smartschool_status');
+      expect(statusError, isNot(true));
+      expect(
+        status,
+        contains(
+          '\nLeerlingvolgsysteem: notities schrijven: on; access not checked, '
+          'as the connection does not work.\n',
+        ),
+      );
+      for (final (tool, arguments) in <(String, Map<String, Object?>)>[
+        ('read_lvs_note_template', {'class_id': 900101, 'category': 900411}),
+        (
+          'add_lvs_note',
+          {
+            'pupil_id': 900001,
+            'class_id': 900101,
+            'category': 'Testsectie',
+            'title': 'Testnotitie over de les.',
+            'fields': [
+              {'param_id': 900602, 'value': 'Testtekst over het gedrag.'},
+            ],
+          },
+        ),
+        (
+          'edit_lvs_note',
+          {
+            'pupil_id': 900001,
+            'class_id': 900101,
+            'category': 900411,
+            'note_id': 900331,
+            'title': 'Testnotitie over het gesprek.',
+          },
+        ),
+        (
+          'delete_lvs_note',
+          {
+            'pupil_id': 900001,
+            'class_id': 900101,
+            'category': 900411,
+            'note_id': 900331,
+          },
+        ),
+      ]) {
+        final (isError, text) = await server.callTool(
+          tool,
+          arguments: arguments,
+        );
+        expect(isError, isTrue, reason: tool);
+        expect(
+          text,
+          startsWith('Not all Smartschool settings are filled in. Missing: '),
+          reason: tool,
+        );
+        expect(text, isNot(contains('#0')), reason: 'no stack trace');
+      }
+
+      await server.stop();
+      final log = await server.stderr;
+      expect(log, contains('Leerlingvolgsysteem: on, 6 tools offered'));
+      expect(
+        log,
+        contains(
+          'Leerlingvolgsysteem: notities schrijven: on, 4 tools offered',
+        ),
+      );
+      expect(log.toLowerCase(), isNot(contains('testnotitie')));
+      expect(log.toLowerCase(), isNot(contains('testtekst')));
+      expect(log.toLowerCase(), isNot(contains('testsectie')));
+      expect(log, isNot(contains('900331')));
     });
   });
 

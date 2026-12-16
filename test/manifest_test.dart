@@ -28,6 +28,25 @@ void main() {
   final mcpConfig = server['mcp_config'] as Map<String, Object?>;
   final fields = (manifest['user_config'] as Map)
       .cast<String, Map<String, Object?>>();
+  // The groups of tools behind a switch: the write group of the LVS needs
+  // "Leerlingvolgsysteem" on too (#246).
+  final session = SmartschoolSession(const ExtensionSettings());
+  final lvs = lvsOptIn(session, SwitchState.on);
+  final optIns = <OptInTools>[
+    skoreOptIn(session, SwitchState.on),
+    presenceOptIn(session, SwitchState.on),
+    lvs,
+    lvsWriteOptIn(session, SwitchState.on, lvs: lvs),
+  ];
+
+  /// What the manifest says a group's tools need: its switch, and the one
+  /// it needs on too, such as `Leerlingvolgsysteem en "Leerlingvolgsysteem:
+  /// notities schrijven"`.
+  String needs(OptInTools optIn) => switch (optIn.requires) {
+    null => optIn.setting.formTitle,
+    final required =>
+      '${required.setting.formTitle} en "${optIn.setting.formTitle}"',
+  };
 
   test('runs the compiled server from the extension folder, on Windows '
       'only', () {
@@ -63,6 +82,7 @@ void main() {
         'skore': 'boolean',
         'presence': 'boolean',
         'lvs': 'boolean',
+        'lvs_write': 'boolean',
       },
     );
     // A switch, and only a switch, is a boolean field (#42).
@@ -155,12 +175,22 @@ void main() {
         contains('laat het dan uit'),
       ]),
     );
-    final session = SmartschoolSession(const ExtensionSettings());
-    final optIns = <OptInTools>[
-      skoreOptIn(session, SwitchState.on),
-      presenceOptIn(session, SwitchState.on),
-      lvsOptIn(session, SwitchState.on),
-    ];
+    // Writing in the LVS: a choice too, with "Leerlingvolgsysteem" (#246).
+    final lvsWrite = fields[Setting.lvsWrite.fileKey]!;
+    expect(
+      lvsWrite['description'],
+      allOf([
+        startsWith(
+          'Alleen als jij en je school dat willen, en alleen samen met '
+          'Leerlingvolgsysteem',
+        ),
+        contains("waar je collega's ze lezen"),
+        contains('alleen wat jij dicteert of goedkeurt, één leerling per keer'),
+        contains('pas nadat jij ja zei'),
+        contains(lvsPrivacyGuideUrl),
+        contains('laat het dan uit'),
+      ]),
+    );
     expect(
       {for (final optIn in optIns) optIn.setting},
       Setting.switches.toSet(),
@@ -175,7 +205,7 @@ void main() {
         final name = tool.definition.name;
         expect(
           descriptions[name],
-          startsWith('Alleen met ${optIn.setting.formTitle} aan: '),
+          startsWith('Alleen met ${needs(optIn)} aan: '),
           reason: name,
         );
       }
@@ -212,10 +242,13 @@ void main() {
       for (final setting in Setting.switches) setting.formTitle,
     };
     expect(parts.keys, containsAll(switchTitles));
+    final needed = {
+      for (final optIn in optIns) optIn.setting.formTitle: needs(optIn),
+    };
     for (final MapEntry(key: name, value: part) in parts.entries) {
       expect(
         part.switchTitle,
-        switchTitles.contains(name) ? name : isNull,
+        switchTitles.contains(name) ? needed[name] : isNull,
         reason: name,
       );
     }
@@ -244,8 +277,41 @@ void main() {
       ),
       (
         'Leerlingvolgsysteem',
-        'Eén leerling per keer, en alleen lezen: Claude kan in het LVS niets '
-            'veranderen.',
+        'Eén leerling per keer, en alleen lezen: Claude verandert in het LVS '
+            'niets, behalve met Leerlingvolgsysteem: notities schrijven aan.',
+      ),
+      // Writing a note (#246): what the user dictated or approved, after
+      // their yes, where colleagues read it; off by default.
+      (
+        'Leerlingvolgsysteem: notities schrijven',
+        'een notitie schrijven in het dossier van één leerling in het '
+            'leerlingvolgsysteem, in een categorie waarin je mag schrijven, '
+            'met een titel en de velden van die categorie.',
+      ),
+      (
+        'Leerlingvolgsysteem: notities schrijven',
+        "Claude schrijft alleen wat jij dicteert of goedkeurt, en pas nadat "
+            "jij ja zei: wat erin staat, lezen je collega's.",
+      ),
+      // Changing a note (#247): one the user may edit, shown as it is and
+      // as it will be first.
+      (
+        'Leerlingvolgsysteem: notities schrijven',
+        'Een notitie aanpassen kan ook, als Smartschool je ze laat bewerken: '
+            'Claude toont ze eerst zoals ze is en zoals ze wordt.',
+      ),
+      // Deleting a note (#248): for good, as the LVS has no trash.
+      (
+        'Leerlingvolgsysteem: notities schrijven',
+        'Een notitie verwijderen kan ook, als Smartschool je dat laat doen, '
+            'maar voor altijd: het LVS heeft geen prullenbak.',
+      ),
+      // Attachments (#249): files from the user's computer, added or
+      // removed when the user asks.
+      (
+        'Leerlingvolgsysteem: notities schrijven',
+        'Bestanden van je pc voegt Claude als bijlage toe, en een bijlage '
+            'haalt het weg als je dat vraagt.',
       ),
       (
         'Leerlingvolgsysteem',
@@ -340,7 +406,7 @@ void main() {
       documented.addAll(headings);
     }
 
-    expect(documented, hasLength(102));
+    expect(documented, hasLength(106));
     expect([
       for (final tool in manifest['tools'] as List) (tool as Map)['name'],
     ], documented);

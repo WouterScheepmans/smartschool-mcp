@@ -323,6 +323,64 @@ const lvsFixtureKinds = <LvsFixtureKind>[
     idFields: {'codeKey'},
     extraFields: absencePeriodLabels,
   ),
+  LvsFixtureKind(
+    folder: 'notewrites',
+    about:
+        'Answers of the XML dispatcher to the save of a new note '
+        '(yvanvds/dartschool#258, #260, #246): lvs_pupils/savePupilNotes with '
+        'refreshPupilNotes 0, action showStartPage; to the edit of a note '
+        '(yvanvds/dartschool#261, #247): lvs_pupils/editPupilNotes, action '
+        'renderPupilNotes, the notes of the category, as in `notes`; and to '
+        'the delete of a note (yvanvds/dartschool#262, #248): '
+        'lvs_items/delItem, action updateDelItems, a handler with check, '
+        'itemID and itemType.',
+    // As in `notes`, and as the library's guard has them: `studierichting`
+    // and `classDesc` describe a class, `title` is a note's title and a
+    // field's label, `keyword` a teacher's keyword on the pupil, `fileName`
+    // the name of an attachment. A pupilnote's `userName` and `groupName`
+    // are common.
+    nameFields: {'studierichting', 'classDesc'},
+    textFields: {'title', 'keyword', 'fileName'},
+    extraFields: dispatcherNoteFields,
+  ),
+  LvsFixtureKind(
+    folder: 'editlock',
+    about:
+        "Answers of the check of a note's edit lock before an edit "
+        '(yvanvds/dartschool#261, #247): POST /?module=LVS&file='
+        'jqDispatcher_item&function=checkItemEditor with itemID, JSON as '
+        'text: editorExists 0, or 1 with the texts of the dialog.',
+    // The texts of the web client's dialog name the other user, in a
+    // sentence: free text, which says "test".
+    textFields: {'editorFoundMsg1', 'editorFoundMsg2'},
+  ),
+  LvsFixtureKind(
+    folder: 'templates',
+    about:
+        'Answers of the XML dispatcher to the template of a note category '
+        '(yvanvds/dartschool#259, #246): lvs_cats/getCatParams, action '
+        'renderCatParamsObject, the fields of a category.',
+    // As the library's guard has them: a param's `name` is a field's label
+    // (common) and an option's `value` its text, the school's own labels.
+    // `tooltip` is free text; `randomDir` a random directory name (no hash,
+    // its numbers in the range).
+    nameFields: {'value'},
+    idFields: {'randomDir'},
+    textFields: {'tooltip'},
+  ),
+  LvsFixtureKind(
+    folder: 'categories',
+    about:
+        'Answers of POST /?module=LVS&file=jqDispatcher_settings&function='
+        'getCategories (yvanvds/dartschool#259, #246): the school\'s note '
+        'categories, keyed by parent, with the account\'s write rights.',
+    // As the library's guard has them: a category's `name` is common;
+    // `writeClasses` lists class IDs. Its keys are parent IDs (an id key,
+    // checked as one). Not checked: `date_created` and `deletedDate` (made
+    // up, as FAKES.md says), and `catRole`, `catType`, `iconclass`, words
+    // or numbers of Smartschool itself.
+    idFields: {'writeClasses'},
+  ),
 ];
 
 /// The labels of the periods of an `absences` fixture, copied from the
@@ -363,13 +421,29 @@ Iterable<LvsField> dispatcherNoteFields(Object? document) sync* {
   for (final action in document.findAllElements('action')) {
     final parts = action.childElements.toList();
     if (parts.length < 3) continue;
+    final content = parts[2].childElements.firstOrNull;
+    if (content == null) continue;
+    // The short answer to the save of a new note (#246, as the library's
+    // guard has it, yvanvds/dartschool#258): a pupilnote per pupil written,
+    // each with its notes, as in renderPupilNotes. Its `userName` and
+    // `groupName` are common fields.
+    if (parts[1].innerText.trim() == 'showStartPage') {
+      final pupilNotes =
+          content.getElement('pupilnotes')?.childElements ?? const [];
+      for (final (p, pupilNote) in pupilNotes.indexed) {
+        final notes = pupilNote.getElement('notes')?.childElements ?? const [];
+        for (final (n, note) in notes.indexed) {
+          yield* _dispatcherNoteFieldsOf(note, 'pupilnotes[$p] notes note[$n]');
+        }
+      }
+      continue;
+    }
     final notesAt = switch (parts[1].innerText.trim()) {
       'renderPupilNotes' => 10,
       'renderPupilAllNotes' => 7,
       _ => null,
     };
-    final content = parts[2].childElements.firstOrNull;
-    if (notesAt == null || content == null) continue;
+    if (notesAt == null) continue;
     final contentParts = content.childElements.toList();
     // The pupil ([3]) and, for renderPupilNotes, the category ([4]).
     for (final i in notesAt == 10 ? const [3, 4] : const [3]) {
@@ -382,44 +456,52 @@ Iterable<LvsField> dispatcherNoteFields(Object? document) sync* {
       }
     }
     if (notesAt >= contentParts.length) continue;
-    const notePositions = {
-      0: LvsFieldType.id,
-      1: LvsFieldType.id,
-      2: LvsFieldType.id,
-      3: LvsFieldType.id,
-      4: LvsFieldType.text,
-      6: LvsFieldType.name,
-      14: LvsFieldType.name,
-      15: LvsFieldType.id,
-      17: LvsFieldType.id,
-      21: LvsFieldType.name,
-      22: LvsFieldType.name,
-    };
     for (final (n, note) in contentParts[notesAt].childElements.indexed) {
-      final values = note.childElements.toList();
-      final where = 'content[$notesAt] note[$n]';
-      for (final MapEntry(key: i, value: type) in notePositions.entries) {
-        if (i < values.length) {
-          yield LvsField('$where child [$i]', type, values[i].innerText);
-        }
+      yield* _dispatcherNoteFieldsOf(note, 'content[$notesAt] note[$n]');
+    }
+  }
+}
+
+/// The fields of one note of the XML dispatcher, by position (see
+/// [dispatcherNoteFields]); [where] says where the note is.
+Iterable<LvsField> _dispatcherNoteFieldsOf(
+  XmlElement note,
+  String where,
+) sync* {
+  const notePositions = {
+    0: LvsFieldType.id,
+    1: LvsFieldType.id,
+    2: LvsFieldType.id,
+    3: LvsFieldType.id,
+    4: LvsFieldType.text,
+    6: LvsFieldType.name,
+    14: LvsFieldType.name,
+    15: LvsFieldType.id,
+    17: LvsFieldType.id,
+    21: LvsFieldType.name,
+    22: LvsFieldType.name,
+  };
+  final values = note.childElements.toList();
+  for (final MapEntry(key: i, value: type) in notePositions.entries) {
+    if (i < values.length) {
+      yield LvsField('$where child [$i]', type, values[i].innerText);
+    }
+  }
+  if (values.length > 10) {
+    for (final (h, entry) in values[10].childElements.indexed) {
+      final entryParts = entry.childElements.toList();
+      if (entryParts.length > 1) {
+        yield LvsField(
+          '$where history[$h] child [1]',
+          LvsFieldType.name,
+          entryParts[1].innerText,
+        );
       }
-      if (values.length > 10) {
-        for (final (h, entry) in values[10].childElements.indexed) {
-          final entryParts = entry.childElements.toList();
-          if (entryParts.length > 1) {
-            yield LvsField(
-              '$where history[$h] child [1]',
-              LvsFieldType.name,
-              entryParts[1].innerText,
-            );
-          }
-        }
-      }
-      if (values.length > 11) {
-        for (final (f, field) in values[11].childElements.indexed) {
-          yield* _dispatcherFieldFields(field, '$where field[$f]');
-        }
-      }
+    }
+  }
+  if (values.length > 11) {
+    for (final (f, field) in values[11].childElements.indexed) {
+      yield* _dispatcherFieldFields(field, '$where field[$f]');
     }
   }
 }
@@ -1404,6 +1486,43 @@ void main() {
         expect(found, contains(where));
       }
       for (final value in ['12345', 'Gesprek', 'Onbekend', 'verslag']) {
+        expect(found, isNot(contains(value)));
+      }
+    });
+
+    test('checks the notes of the short answer to a save (showStartPage) by '
+        'their position (#246), without the values', () {
+      final kind = lvsFixtureKinds.singleWhere((k) => k.folder == 'notewrites');
+      String answer(String id, String title, String author) =>
+          '<server><response><actions><action><s>lvs_views</s>'
+          '<c>showStartPage</c><d><content><check>1</check><pupilnotes>'
+          '<pupilnote><sfID>900901</sfID><userID>900001</userID><notes>'
+          '<n><x>$id</x><x>900101</x><x>900001</x><x>900401</x>'
+          '<x>$title</x><x>1917072000</x><x>$author</x></n></notes>'
+          '</pupilnote></pupilnotes></content></d></action></actions>'
+          '</response></server>';
+      List<String> problems(String xml) => lvsFixtureProblems(
+        'test/fixtures/lvs/notewrites/a.xml',
+        xml,
+        testFakes,
+        kind: kind,
+      );
+
+      expect(
+        problems(answer('900321', 'Testnotitie.', 'Jan Janssens')),
+        isEmpty,
+      );
+      final found = problems(
+        answer('12345', 'Gesprek over de les.', unknown),
+      ).join('\n');
+      for (final where in [
+        'pupilnotes[0] notes note[0] child [0]',
+        'pupilnotes[0] notes note[0] child [4]',
+        'pupilnotes[0] notes note[0] child [6]',
+      ]) {
+        expect(found, contains(where));
+      }
+      for (final value in ['12345', 'Gesprek', 'Onbekend']) {
         expect(found, isNot(contains(value)));
       }
     });

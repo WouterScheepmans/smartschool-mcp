@@ -35,8 +35,9 @@ ServerTool statusTool(
         'Checks whether the connection to Smartschool works: whether all '
         'settings are filled in, whether logging in succeeds, who is logged '
         'in, the Smartschool address, whether the optional tools behind a '
-        'switch (Skore-beheer, Aanwezigheden, Leerlingvolgsysteem) are '
-        'turned on and whether the account may use them, the download '
+        'switch (Skore-beheer, Aanwezigheden, Leerlingvolgsysteem, '
+        'Leerlingvolgsysteem: notities schrijven) are turned on and whether '
+        'the account may use them, the download '
         'folder files are saved in and '
         'whether it is writable, the version of this server and whether a '
         'newer version is available. Use it when the user asks whether '
@@ -90,6 +91,9 @@ Future<CallToolResult> _status(
   }
 
   final source = session.source;
+  // What the access check of each group found, for a group that needs it
+  // (`OptInTools.requires`).
+  final granted = <Setting, bool>{};
   final report = [
     if (problem == null) ...[
       'Smartschool connection: working',
@@ -105,7 +109,12 @@ Future<CallToolResult> _status(
     if (MisnamedSetting.describe(source.misnamed) case final misnamed?)
       'Wrong setting names: $misnamed',
     for (final optIn in optIns)
-      await _describeOptIn(optIn, source, connected: problem == null),
+      await _describeOptIn(
+        optIn,
+        source,
+        connected: problem == null,
+        granted: granted,
+      ),
     if (downloads != null)
       _describeDownloadFolder(folder, await folderCheck, session.source),
     'Server version: $packageVersion',
@@ -146,10 +155,18 @@ String _describeUpdate(
 /// (...)`: whether its switch is on, and when it is, whether the account
 /// has the rights for its tools, checked only when the connection works
 /// ([connected]).
+///
+/// [granted] holds what the access check of the groups before found, and
+/// gets this group's: a group that needs another ([OptInTools.requires])
+/// has no access when the check of that one found none, so its own is not
+/// checked: its tools work with that group's, which would find nothing,
+/// as for the tools that write a note when the LVS lists no class the
+/// account may see (#251).
 Future<String> _describeOptIn(
   OptInTools optIn,
   CredentialSource source, {
   required bool connected,
+  required Map<Setting, bool> granted,
 }) async {
   final setting = optIn.setting;
   final title = setting.formTitle;
@@ -159,23 +176,39 @@ Future<String> _describeOptIn(
     final caution? => ' $caution',
     null => '',
   };
+  // A group that needs another switch on too (#246).
+  final required = optIn.requires;
+  final requiredName = required == null ? null : source.name(required.setting);
+  final also = requiredName == null ? '' : ', with $requiredName on too,';
   switch (optIn.state) {
     case SwitchState.off:
       return '$title: off: its tools are not offered. For an account with '
-          '${optIn.rights}: turn on $name $then.$caution';
+          '${optIn.rights}: turn on $name$also $then.$caution';
     case SwitchState.unclear:
       return '$title: off, as $name is set to neither true nor false: its '
           'tools are not offered. For an account with ${optIn.rights}: set '
-          'it to true $then.$caution';
+          'it to true$also $then.$caution';
     case SwitchState.on:
       break;
+  }
+  if (!optIn.isOffered) {
+    return '$title: on, but its tools are not offered, as $requiredName is '
+        'off: they work with its tools. Turn it on too $then, or turn off '
+        '$name.';
   }
   if (!connected) {
     return '$title: on; access not checked, as the connection does not '
         'work.';
   }
+  if (required != null && granted[required.setting] == false) {
+    granted[setting] = false;
+    return '$title: on; access: NO, as ${required.setting.formTitle} has '
+        'none (see its line): these tools work with its tools. Their own '
+        'rights were not checked.';
+  }
   try {
     final check = await optIn.checkAccess();
+    granted[setting] = check.granted;
     return check.granted
         ? '$title: on; access: yes (${check.detail})'
         : '$title: on; access: NO. ${check.detail}';

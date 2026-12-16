@@ -9,11 +9,16 @@ read the LVS, so the switch is not about rights: the LVS holds the most
 sensitive data about pupils (care, behaviour, educational needs, sometimes
 health), and you and your school must choose to let an AI assistant read it.
 
-Every LVS tool only reads, one pupil per call. Nothing is kept on this PC
-and nothing of a pupil goes into the server's log. Claude is told to use the
-tools only when you ask about a particular pupil, and not to copy what they
-return into files, artifacts, messages or other tools unless you ask. See
-[Privacy](#privacy) for how.
+These LVS tools only read, one pupil per call. Writing a note in a pupil's
+file is a choice of its own: a second switch, "Leerlingvolgsysteem: notities
+schrijven" (`SMARTSCHOOL_LVS_WRITE`), off by default and offered only with
+"Leerlingvolgsysteem" on too, offers `read_lvs_note_template`,
+`add_lvs_note`, `edit_lvs_note` and `delete_lvs_note`. Nothing is kept on
+this PC and nothing of a pupil goes into the server's log. Claude is told to
+use the tools only when you ask about a particular pupil, and not to copy
+what they return into files, artifacts, messages or other tools unless you
+ask; and to write, change or delete only what you dictated or approved,
+after your explicit yes. See [Privacy](#privacy) for how.
 
 | Tool | What it does | Changes Smartschool? |
 | --- | --- | --- |
@@ -23,6 +28,10 @@ return into files, artifacts, messages or other tools unless you ask. See
 | [`read_lvs_results`](#read_lvs_results) | Reads a pupil's results in every course | No |
 | [`read_lvs_support_plan`](#read_lvs_support_plan) | Reads a pupil's support plan | No |
 | [`read_lvs_absences`](#read_lvs_absences) | Reads a pupil's absences | No |
+| [`read_lvs_note_template`](#read_lvs_note_template) | Reads the note categories you may write in, or a category's fields | No |
+| [`add_lvs_note`](#add_lvs_note) | Writes a note in a pupil's file | Yes (asks first) |
+| [`edit_lvs_note`](#edit_lvs_note) | Changes a note in a pupil's file | Yes (asks first) |
+| [`delete_lvs_note`](#delete_lvs_note) | Deletes a note from a pupil's file, for good | Yes (asks first) |
 
 ## Tools
 
@@ -45,9 +54,11 @@ reads it; then the parts that hold nothing.
 Reads the notes of one pupil's file, what schools keep on behaviour, care
 and educational needs, class council remarks and talks with parents: of one
 school year (the current one by default), newest first, optionally of one
-category, since a day, and at most 20 by default (100 at most).
-Confidential notes are left out, and only counted, unless you explicitly ask
-for them. Attachments are named, never downloaded. Whether the LVS takes a
+category, since a day, and at most 20 by default (100 at most). Each note
+with its `note_id`, the id the tools that change a note take, and whether
+you may edit and delete it. Confidential notes are left out, and only counted, unless you explicitly ask
+for them. Attachments are named, each with its `attachment_id` (what
+`edit_lvs_note` keeps), never downloaded. Whether the LVS takes a
 note read this way as seen is not known.
 
 ### `read_lvs_results`
@@ -77,14 +88,72 @@ total per code, and the totals of the other school years. A motivation can
 hold health information: by default the answer only counts them, and shows
 them only when you ask why the pupil was absent.
 
+### `read_lvs_note_template`
+
+With "Leerlingvolgsysteem: notities schrijven" on too. Without a category:
+the note categories in which you may write a note for a pupil of a class,
+each with its `category_id` and its path. With one: whether you may write in
+it for a pupil of that class, and its fields in the order of Smartschool's
+own form, each with its `param_id`, what it takes (a text, a rich text, one
+option or several with their `option_id`, a day, files), whether it is mandatory,
+what the form starts with and its help. It reads no pupil.
+
+### `add_lvs_note`
+
+With "Leerlingvolgsysteem: notities schrijven" on too. Writes a new note in
+one pupil's file, in a category you may write in for the pupil's class: a
+title, and the category's fields by `param_id` (a rich text in Markdown;
+files from your computer in an attachment field, by their full paths), on a
+day (today by default), confidential or not (not by default). Claude shows
+you the pupil, the category, the title, every field (each file with its
+name and size), the day and whether it is confidential first, and writes
+only after your explicit yes; the answer gives the note's `note_id` and how
+many files were attached, and repeats no text. Not yet: a note for several
+pupils, and assignees.
+
+### `edit_lvs_note`
+
+With "Leerlingvolgsysteem: notities schrijven" on too. Changes one note in
+one pupil's file, one you may edit (as `read_lvs_notes` shows): its title,
+the fields given by `param_id` (the others keep their values; a blank text
+empties a field), its day, or whether it is confidential. The note is named
+by its `note_id` and category from `read_lvs_notes`, and its school year (the
+current one by default). Claude shows you the note as it is and as it will
+be first, and changes it only after your explicit yes. Smartschool gives a
+note a new `note_id` with every change: the answer gives the new one. A note
+someone else is editing in Smartschool is not changed, unless you then
+explicitly ask to go ahead (`force`). An attachment field takes
+`{keep, add}`: the `attachment_id`s of the attachments that stay (always
+given; an empty list removes them all), and the full paths of files from
+your computer to add; **the attachments `keep` leaves out are removed** from
+the note. Left out of `fields`, the field
+keeps all of its attachments. Claude shows you each file to add, with its
+name and size, and each attachment that will be removed, first.
+
+### `delete_lvs_note`
+
+With "Leerlingvolgsysteem: notities schrijven" on too. Deletes one note from
+one pupil's file, one you may delete (as `read_lvs_notes` shows), **for
+good**: the LVS has no trash for notes, so neither this tool nor Smartschool
+can restore it. The note is named by its `note_id` and category from
+`read_lvs_notes`, and its school year (the current one by default). Claude
+shows you the pupil, the note's day, category and title first, says that
+the delete cannot be undone, and deletes it only after your explicit yes;
+one note per call. The note is read again right before the delete, by its
+current `note_id`: a `note_id` the LVS no longer lists, such as the old one
+of a note changed since, is refused.
+
 ## How it works
 
 The tools of the pupil tracking system (LVS, "leerlingvolgsysteem",
 `/?module=LVS`) are offered only when the switch "Leerlingvolgsysteem" is on
 (see [Opt-in tools](../development.md#opt-in-tools)). The tools use the
 library's `LvsService` (yvanvds/dartschool#160 to #164), which sends only
-its reads, by an allowlist; all of them only read. The rules for LVS data in
-this repository are in
+its reads, by an allowlist; all of them only read. The tools that write a
+note (#246) are offered only when "Leerlingvolgsysteem: notities schrijven"
+is on too (`OptInTools.requires`), and use its writes of one note of one
+pupil, by an allowlist of their own (yvanvds/dartschool#258 to #262). The
+rules for LVS data in this repository are in
 [Pupil tracking system (LVS) data](../development.md#pupil-tracking-system-lvs-data).
 
 ### How `search_lvs_pupils` works
@@ -131,9 +200,14 @@ only; as the LVS answers a pupil it does not know with no notes at all, an
 empty answer has the file read too, so that the error says so. `since` (a
 day) and `limit` (default 20, at most 100) keep the answer short.
 
-Each note: its day, category, title, author and "new", then its fields as
+Each note: its day, its `note_id` (`LvsNote.id`, which the tools that change
+a note take: every edit gives a note a new one), category, title, author,
+"new", "vertrouwelijk" for a confidential note, and whether the account may
+edit and delete it (`LvsNote.canEdit` and `canDelete`, the note's rights as
+the LVS gives them, by which Smartschool shows its edit and delete buttons;
+`lvsNoteRights`), then its fields as
 `label: value`, in the library's plain text (a rich text with its lines, the
-chosen options, a date's day, attachments by name only, nothing downloaded;
+chosen options, a date's day, attachments by name and `attachment_id`, nothing downloaded;
 a heading by its text; a field type the library does not know as the LVS
 gives it, which the line says; empty fields left out). Confidential notes
 ("vertrouwelijk"), which the library returns marked, are left out unless
@@ -303,6 +377,198 @@ to the absences" in a sentence, without reading the file. The absences are
 read and written in `lib/src/lvs/lvs_absences.dart`. As the library's read
 after a 500, the file is read here without today's attendance.
 
+### How `read_lvs_note_template` works
+
+It reads the school's note categories with the account's write rights
+(`getCategoryRights`, one read that holds no pupil) and, with `category`, the
+category's template (`getNoteTemplate`). A category is a `category_id` (also
+written `category_id 900401`) or a name (ignoring case and runs of white
+space); a deleted one is found by its id only, to say that it is deleted. A
+name several categories have is an error that lists them by path, with their
+ids and whether the account may write in them; one no category has, an error
+that lists those it may write in for the class. Without `category`, the
+categories the account may write in for a pupil of the class
+(`LvsCategoryRight.canWriteIn`: never a deleted one) in the order of the
+LVS's tree. With it: the write right for the class, then the fields as the
+template gives them: a heading by its text, an attachment field as one that
+takes files (paths for `add_lvs_note`, `{keep, add}` for `edit_lvs_note`), a
+type the library does not know named as one `add_lvs_note` cannot fill in, and
+what Smartschool's own form starts a new note with (the template's default:
+for a choice the place of the option, counted from 0, shown as the option; a
+date's `current` as today). A category without fields says so, with its
+sub-categories and whether the account may write in each.
+
+### How `add_lvs_note` works
+
+Every argument is checked before anything is sent: the ids, a title that is
+not blank, `fields` a list of `{param_id, value}` with each `param_id` once,
+and `day` a day like `2030-10-01`. Then, in the session: the pupil's file
+without today's attendance (`getPupilFile`), so that a pupil not in that
+class is an error and the answer names the pupil (the library does not check
+it); the categories with the write rights and the category's template, read
+by the server itself so that its errors name a category by its path and a
+field by its label and `param_id` (the library's name a field by its place).
+Refused there, before anything is sent: no write right for the class, a
+deleted category or one the LVS does not list, a `param_id` the category does
+not have, a value of the wrong type, an option that is not one of the
+field's, a value for a heading or a type the library does not know, a file
+of an attachment field that `checkLocalFiles` refuses (see below), and a
+mandatory field without a value (a mandatory attachment field without a
+file too). No error quotes a value; an error about a file names the path
+given. A text or rich text that is blank is left out, and so is an
+attachment field given no files; a field left out is
+stored empty, also one Smartschool's own form fills in. A rich text is
+Markdown, turned into HTML as a message's body is (`markdownToHtml`).
+
+**Attachments** (#249). An attachment field takes the full paths of files on
+the computer the server runs on (one path alone is a list of one). They are
+checked as the other upload tools check theirs (`checkLocalFiles` in
+`lib/src/uploads/local_files.dart`), before anything is sent or uploaded: a
+full path, an existing file (not a folder), at most 200 MB, a name
+Smartschool takes (`IntradeskService.isAllowedName`), at most 10 per field,
+and no two in the field with the same name, ignoring case (one upload
+directory takes them). The library (`LvsFieldValue.files`) uploads them into
+a new upload directory for the field (`SmartschoolUploader`, as for
+Intradesk and the Lesfiches), and sends the directory as the field's value.
+A file Smartschool's upload step does not take stops the write before it is
+sent: the error names the file by the name it was uploaded under, with
+Smartschool's reason when it gave one; the log gets the error's type and
+HTTP status only, never a file name (a file name can name a pupil). The
+answer counts the files per field, and names none.
+
+Then the library's `addNote`, which reads the rights and the template again,
+checks them as well, and sends one write. It goes out once
+(`lvsWriteOnce`): the library sends it without logging in again; when
+Smartschool refuses the session for it (`SmartschoolSessionExpiredError`,
+not handled), the session logs in and runs the action again, reads first.
+The library's refusals before the write and the LVS's refusal of it
+(`SmartschoolLvsAccessDeniedError`) say that no note was written. Anything
+after the write went out (an answer that does not confirm it, one the
+library cannot read, a lost connection) is a result that says the note may
+or may not have been written, not to call the tool again for it, and to read
+the notes of that category with `read_lvs_notes` first (its `category_id`,
+the note's school year, and `include_confidential` for a confidential note).
+The library has no type of its own for a write it sent but could not
+confirm (yvanvds/dartschool#272): the server takes any plain
+`SmartschoolLvsError`, a connection error and an unexpected error from
+`addNote` for one, which errs on the safe side (#252 tracks its removal).
+The answer gives the pupil, the `note_id`, the category and the day, and
+repeats no text.
+
+### How `edit_lvs_note` works
+
+Every argument is checked before anything is sent, as for `add_lvs_note`:
+the ids, `note_id`, a `title` that is not blank, `fields`, `day` and the
+flags; with no title, field, day or `confidential` there is nothing to
+change, an error. Then, in the session: the pupil's file without today's
+attendance, the categories with the write rights (the category must be one
+the account may write in for the class, as for a new note), and the notes of
+the category in the note's school year (`getNotes`), right before the edit.
+The edit replaces the whole note (yvanvds/dartschool#261): the library sends
+the changes, and for the rest what the note holds then. Refused there,
+before anything is sent:
+
+- a `note_id` the category does not list in that school year: every edit
+  gives a note a new id (the old one is gone), so it was changed or deleted
+  since, or is in another category or school year; the error says to read
+  the notes again with `read_lvs_notes`;
+- a note whose rights do not let the account edit it (`LvsNote.canEdit`,
+  Smartschool's edit button), with that reason;
+- a note without a title, and no title given;
+- what `add_lvs_note` refuses in `fields`, but a blank text, which empties
+  the field (`lvsFieldValues` with `edit`, an empty `LvsFieldValue.text`);
+  an attachment field takes `{keep, add}` (#249) instead of a list of
+  paths: `keep` the ids of the note's attachments of the field that stay
+  (`attachment_id`, as `read_lvs_notes` shows them), `add` paths checked as
+  for `add_lvs_note`. `keep` is always given (the schema requires it; an
+  empty list removes every attachment of the field): the library takes a
+  `keep` left out as none kept, so a call meant only to add a file would
+  remove the others. Anything else is refused with what it takes;
+- what the edit cannot keep (`checkLvsNoteAfterEdit`): a value in a field of
+  a type the library does not know, which it cannot send back and would
+  empty; an `attachment_id` in `keep` that is not one of the note's in that
+  field (the error gives the ids it holds there, never their names); and a
+  mandatory field that would be empty after the edit (given blank, for
+  attachments none kept and none added, or empty in the note and not
+  given).
+
+Then the library's `editNote` with the note as read: it reads the rights and
+the template again, asks an upload directory for each attachment field (one
+that keeps the field's files, and takes the files of `add`;
+`LvsFieldValue.attachments`), sends the attachments `keep` leaves out to be
+deleted (`filesToDelete`), checks the note's edit lock
+(`checkItemEditor`), and sends one write (`lvs_pupils/editPupilNotes`). A
+note someone else is editing (`SmartschoolLvsNoteLockedError`) is a tool
+error that says so, nothing of the LVS's dialog (which names the colleague):
+with `force`, which the description says to set only when the user, told
+so, explicitly asks to go ahead, the library takes the lock over first
+(`forceMeAsEditor`), and the colleague's open edit can later save over this
+one. An upload directory Smartschool does not give, or a file it does not
+take (`SmartschoolAttachmentUploadError`), is an error that says nothing was
+sent, as for `add_lvs_note`. The write goes out once (`lvsWriteOnce`), as for `add_lvs_note`: after
+a refused session the session logs in and runs the action again, the note
+read again; an answer that does not confirm the edit (the library finds the
+note by the title sent among the category's notes it answers with), one it
+cannot read or a lost connection is a result that says the note may or may
+not have been changed, not to call the tool again, and to read the notes of
+that category first (its `category_id`, the school year, and
+`include_confidential` when the note is or becomes confidential), as a note
+that was changed has a new `note_id` and the old one is gone.
+
+`day` is a day in Belgian time, as for `add_lvs_note`; the library's
+`editNote` takes a moment, not a day, and its noon of a day in Belgian time
+is its own (yvanvds/dartschool#273): the server dates the note at noon that
+day in Belgian time itself (`lvsNoonOfDay`, from the library's `lvsDayOf`;
+#253 tracks its removal). Without `day` the note keeps its moment. A
+confidential note can only be named by a `note_id` that `read_lvs_notes`
+gave with `include_confidential`, which the user asked for: the edit reads
+the notes of the category, confidential ones too, only to find the one
+named. The answer gives the pupil, the category, what changed (the title,
+the fields by label and `param_id`, for an attachment field how many
+attachments were kept, added and removed, the day, confidential or not), the
+new `note_id`, and the note's day; it repeats no text and names no file.
+
+### How `delete_lvs_note` works
+
+Every argument is checked before anything is sent: the ids, `note_id`, the
+category and `school_year`. Then, in the session, the note is found as for
+`edit_lvs_note`, with the same helpers (`lvsNoteCategory`,
+`lvsCurrentNote`): the pupil's file without today's attendance, the
+categories with their rights, and the notes of the category in the note's
+school year (`getNotes`), right before the delete. No write right for the
+class is needed: the library's `deleteNote` checks the note's own right
+only, as Smartschool shows its delete button. Refused there, before
+anything is sent:
+
+- a `note_id` the category does not list in that school year, with the
+  error that says to read the notes again with `read_lvs_notes`. This
+  matters more than for an edit: the LVS answers a delete by an older id of
+  an edited note as done (`check` 1), and leaves the note under its current
+  id (yvanvds/dartschool#262), so the server deletes a note only by the id
+  the LVS lists now;
+- a note whose rights do not let the account delete it (`LvsNote.canDelete`,
+  Smartschool's delete button), with that reason.
+
+Then the library's `deleteNote` with the note as read: one write
+(`lvs_items/delItem` with the note's `itemID`, `itemType` 1 and `catID`),
+answered with `updateDelItems`. **The delete is final**: the LVS has no
+trash for notes, and the description says so, and tells Claude to show the
+pupil and the note's day, category and title, to say that the delete cannot
+be undone, and to call the tool only after the user's explicit yes, one
+note per call. The write goes out once (`lvsWriteOnce`), as for
+`add_lvs_note`: after a refused session the session logs in and runs the
+action again, the note read again. The LVS answers a note it does not know
+(one deleted since it was read) with the text `geen toegang`, as it answers
+a refusal (`SmartschoolLvsAccessDeniedError`): an error that says no note
+was deleted, and to read the notes again to see whether it is still there.
+An answer that does not confirm the delete, one the library cannot read or
+a lost connection is a result that says the note may or may not have been
+deleted, not to call the tool again for it, and to read the notes of that
+category first (its `category_id`, the school year, and
+`include_confidential` for a confidential note). The answer gives the
+pupil, the category, the `note_id`, and the note's day, and says that the
+delete is final; it repeats no text.
+
 ### Privacy
 
 Privacy, for every LVS tool (`lib/src/lvs/lvs_access.dart`): read-only;
@@ -320,7 +586,26 @@ or a redirect to the start page) says that the account may have no access to
 the LVS or may not see this pupil, and `smartschool_status` checks access
 with the root of the LVS's class tree, which holds no pupil: what the LVS
 answers an account without access was not captured
-(yvanvds/dartschool#168). #159 is the live check.
+(yvanvds/dartschool#168). The check counts the classes the root lists
+(the library's `checkAccessDetails`, #251): access takes at least one, and
+the line gives the count, never a class's name or id; an account the LVS
+answers with no class has no access, as the tools would find no pupil. #159
+is the live check.
+
+The tools that write a note (`lib/src/lvs/lvs_note_writes.dart`) keep these
+rules, and add their own: the switch of their own, off by default, whose
+caution in `smartschool_status` says that colleagues read what is written
+(`lvsWriteCaution`); descriptions that say to write only what the user
+dictated or approved, one pupil per call, after their explicit yes
+(`lvsWritePrivacyRules`), for an edit to show the note as it is and as it
+will be first, and for a delete to show the note and say that the delete is
+final; a write that goes out once; and an answer and a log that hold none of
+the note's texts. `smartschool_status` checks the
+write right with the note categories, which hold no pupil, and says how
+many categories and classes, never their names; when the LVS lists no
+class the account may see (or refuses its class tree), the line of the
+writes says no access without reading the categories, as the tools find
+the pupil with the reading tools. #250 is the live check.
 
 ### Helpers and tests
 
@@ -347,8 +632,21 @@ answer: `lvs_notes.dart` (`readLvsNotes`, `selectLvsNotes`,
 `formatLvsNotes`), `lvs_results.dart` (`readLvsResults`,
 `formatLvsResults`), `lvs_support_plan.dart` (`readLvsSupportPlan`,
 `formatLvsSupportPlan`) and `lvs_absences.dart` (`readLvsAbsences`,
-`formatLvsAbsences`). In `lvs_opt_in.dart`: the LVS tools behind their
-switch (`lvsOptIn`).
+`formatLvsAbsences`). `lvs_note_writes.dart` holds what the tools that write,
+change and delete a note share: the access check (`checkLvsWriteAccess`),
+the categories with their paths and write rights (`lvsCategoryRights`,
+`pickLvsWriteCategory`, `checkLvsWriteRight`, `lvsWritableCategories`), the
+note an edit or a delete changes, read right before it (`lvsNoteCategory`,
+`lvsCurrentNote`, and `lvsFileOf` for the answer), the template's answer
+(`formatLvsNoteTemplate`),
+the `fields` argument, its schema and its values by the template
+(`lvsFieldsArgument`, `lvsFieldsSchema`, `lvsFieldValues`,
+`checkLvsMandatoryFields`, and for an edit `checkLvsNoteAfterEdit`), a day
+(`lvsDayArgument`, and `lvsNoonOfDay` for an edit), and the write that goes
+out once (`lvsWriteOnce`, `LvsWriteNotConfirmed`,
+`lvsWriteNotConfirmedResult`). In
+`lvs_opt_in.dart`: the LVS tools behind their switch (`lvsOptIn`), and the
+tools that write a note behind theirs (`lvsWriteOptIn`).
 
 The tests run against a fake LVS (`test/support/fake_lvs.dart`,
 `FakeSmartschool.lvs`) that answers the reads of `LvsService` with the
@@ -359,4 +657,17 @@ hand-written fixtures of `test/fixtures/lvs/`, with the fakes of
 real server and library against that fake, and gives each test the requests
 the fake LVS got, the server's log of a call
 (`test/support/log_capture.dart`) and the cache folder, to check that
-nothing of a pupil reaches either.
+nothing of a pupil reaches either; with `writes: true`, the tools that write
+a note too. The fake answers the note categories, a category's template and
+the save of a note (`FakeLvs.savedNotes`), confirmed or not
+(`confirmsSaves`), or failing after it got it (`saveFailure`), with the
+fixtures of `categories/`, `templates/` and `notewrites/`; and the edit of a
+note (`editedNotes`, `confirmsEdits`, `editFailure`): the notes of a
+category the account may write in (`notes/category_writable.xml`), the edit
+lock (`noteLocked`, the fixtures of `editlock/`), and the answer to an edit
+(`notewrites/edited.xml`), after which the note's old id is gone from the
+category's notes (`goneNotes`); and the delete of a note (`deletedNotes`,
+`confirmsDeletes`, `deniesDeletes`, `deleteFailure`), answered with
+`notewrites/deleted.xml` (`check` 1 also for the old id of an edited note,
+which stays, as the LVS answers it), or with the text `geen toegang` for a
+note it deleted, after which the note is gone too.
