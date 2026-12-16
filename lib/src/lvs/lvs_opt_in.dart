@@ -2,6 +2,7 @@ import '../opt_in.dart';
 import '../session.dart';
 import '../settings.dart';
 import '../tools/add_lvs_note_tool.dart';
+import '../tools/delete_lvs_note_tool.dart';
 import '../tools/edit_lvs_note_tool.dart';
 import '../tools/read_lvs_absences_tool.dart';
 import '../tools/read_lvs_note_template_tool.dart';
@@ -53,9 +54,9 @@ OptInTools lvsOptIn(
 /// ([OptInTools.requires]): its tools find the pupil and read back what was
 /// written. Off by default: what is written lands in the pupil's file,
 /// where colleagues read it ([lvsWriteCaution]). First the template of a
-/// category, then the write, then the edit of a note (#247); the delete
-/// (#248) of a note joins them. [now] gives today, for the day of a note
-/// and the default school year of the one to change.
+/// category, then the write, then the edit (#247) and the delete (#248) of
+/// a note. [now] gives today, for the day of a note and the default school
+/// year of the one to change or delete.
 OptInTools lvsWriteOptIn(
   SmartschoolSession session,
   SwitchState state, {
@@ -71,6 +72,7 @@ OptInTools lvsWriteOptIn(
     readLvsNoteTemplateTool(session),
     addLvsNoteTool(session, now: now),
     editLvsNoteTool(session, now: now),
+    deleteLvsNoteTool(session, now: now),
   ],
   checkAccess: () => checkLvsWriteAccess(session),
 );

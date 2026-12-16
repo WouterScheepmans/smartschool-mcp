@@ -168,37 +168,25 @@ Future<CallToolResult> _edit(
   LvsNote? original;
   try {
     final text = await withLvs(session, (lvs) async {
-      // The pupil in this class: the library does not check it, and the
-      // answer names them.
-      final pupil = await lvs.getPupilFile(
+      final found = await lvsNoteCategory(
+        lvs,
         pupilId: pupilId,
         classId: classId,
-        withTodayStatus: false,
+        which: which,
       );
-      final rights = await lvsCategoryRights(lvs);
-      final category = pickLvsWriteCategory(rights, which, classId: classId);
+      final (:pupil, :rights, :category, :path) = found;
       checkLvsWriteRight(rights, category, classId);
       target = category;
-      final path =
-          '${lvsCategoryPath(rights, category)} (category_id ${category.id})';
       // The note as the LVS holds it now: the edit replaces the whole note,
       // with what it holds but the changes.
-      final notes = await lvs.getNotes(
+      final note = await lvsCurrentNote(
+        lvs,
+        found,
         pupilId: pupilId,
         classId: classId,
-        categoryId: category.id,
+        noteId: noteId,
         schoolYear: schoolYear,
       );
-      final note =
-          notes.where((note) => note.id == noteId).firstOrNull ??
-          (throw ToolError(
-            'The LVS lists no note with note_id $noteId in $path of the pupil '
-            'with pupil_id $pupilId in school year '
-            '${formatLvsSchoolYear(schoolYear)}. Every change gives a note a '
-            'new note_id, so it may have been changed since, or deleted, or '
-            'it is in another category or school year. Read the notes again '
-            'with read_lvs_notes, and take the note_id from there.',
-          ));
       original = note;
       if (!note.canEdit) {
         throw ToolError(
@@ -251,9 +239,9 @@ Future<CallToolResult> _edit(
       ];
       final shownDay = day == null ? lvsDayOf(note.date) : _iso(day);
       final isConfidential = confidential ?? note.isConfidential;
-      return 'Changed the note in the LVS, in the file of ${_name(pupil.name)} '
-          '(class ${_name(pupil.className)}; pupil_id $pupilId, class_id '
-          '$classId), in $path: ${changed.join(', ')}. Its new note_id is '
+      return 'Changed the note in the LVS, in '
+          '${lvsFileOf(pupil, pupilId: pupilId, classId: classId)}, in $path: '
+          '${changed.join(', ')}. Its new note_id is '
           '${edited.noteId}: every change gives a note a new one, and note_id '
           '$noteId no longer names it. The note is dated $shownDay'
           '${isConfidential ? ', confidential' : ''}. read_lvs_notes shows '
@@ -292,9 +280,3 @@ String _iso(DateTime day) =>
     '${day.year.toString().padLeft(4, '0')}-'
     '${day.month.toString().padLeft(2, '0')}-'
     '${day.day.toString().padLeft(2, '0')}';
-
-/// [text] on one line, or `(no name)` when it is empty.
-String _name(String text) {
-  final line = text.replaceAll(RegExp(r'\s+'), ' ').trim();
-  return line.isEmpty ? '(no name)' : line;
-}

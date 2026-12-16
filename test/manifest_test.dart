@@ -300,10 +300,15 @@ void main() {
         'Een notitie aanpassen kan ook, als Smartschool je ze laat bewerken: '
             'Claude toont ze eerst zoals ze is en zoals ze wordt.',
       ),
+      // Deleting a note (#248): for good, as the LVS has no trash.
       (
         'Leerlingvolgsysteem: notities schrijven',
-        'Een notitie verwijderen en bijlagen toevoegen doe je zelf in '
-            'Smartschool.',
+        'Een notitie verwijderen kan ook, als Smartschool je dat laat doen, '
+            'maar voor altijd: het LVS heeft geen prullenbak.',
+      ),
+      (
+        'Leerlingvolgsysteem: notities schrijven',
+        'Bijlagen toevoegen doe je zelf in Smartschool.',
       ),
       (
         'Leerlingvolgsysteem',
@@ -398,7 +403,7 @@ void main() {
       documented.addAll(headings);
     }
 
-    expect(documented, hasLength(105));
+    expect(documented, hasLength(106));
     expect([
       for (final tool in manifest['tools'] as List) (tool as Map)['name'],
     ], documented);

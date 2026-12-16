@@ -204,7 +204,7 @@ installatie. -->
    | `SMARTSCHOOL_SKORE` | Niet verplicht. Alleen als je in Skore de rechten hebt voor puntenbeheer (Rapporten > Modellen en Puntenboeken), zoals een Skore-beheerder: `true`. Dan kan ChatGPT in Skore de klassen, de vakken met hun leerkrachten en de leerkrachten bekijken, en na jouw akkoord leerkrachten aan vakken koppelen en puntenboeken delen. De meeste leerkrachten en alle leerlingen laten deze regel weg. Voor je eigen puntenboek heb je deze regel niet nodig (zie [Puntenboek](installatie.md#puntenboek) in de gids voor Claude Desktop). |
    | `SMARTSCHOOL_PRESENCE` | Niet verplicht. Alleen als je in Smartschool de halve-dagaanwezigheden van klassen registreert, zoals de afwezigheidsbeheerder of het leerlingensecretariaat: `true`. Dan kan ChatGPT per klas en dag zien wat er voor elke leerling 's morgens en 's middags geregistreerd is, en na jouw akkoord leerlingen als te laat of weer als aanwezig markeren. Een andere registratie, zoals een afwezigheid, overschrijft het nooit. De meeste leerkrachten en alle leerlingen laten deze regel weg. Meer uitleg staat bij [Aanwezigheden](installatie.md#aanwezigheden) in de gids voor Claude Desktop. |
    | `SMARTSCHOOL_LVS` | Niet verplicht. Alleen als jij en je school dat willen: `true`. Dan leest ChatGPT in het leerlingvolgsysteem (LVS), de gevoeligste gegevens over leerlingen in Smartschool. ChatGPT zoekt een leerling op en leest zijn dossier: de notities, de resultaten, het handelingsplan en de afwezigheden. Alleen lezen, één leerling per keer. Zie [Leerlingvolgsysteem](#leerlingvolgsysteem), en lees eerst [Het leerlingvolgsysteem](#het-leerlingvolgsysteem) bij Veiligheid en privacy. Twijfel je, laat deze regel dan weg. |
-   | `SMARTSCHOOL_LVS_WRITE` | Niet verplicht. Alleen als jij en je school dat willen, en alleen samen met `SMARTSCHOOL_LVS`: `true`. Dan schrijft ChatGPT notities in het dossier van een leerling in het LVS, waar je collega's ze lezen, en past het er notities aan. ChatGPT schrijft alleen wat jij dicteert of goedkeurt, één leerling per keer, en pas nadat jij ja zei. Zie [Leerlingvolgsysteem: notities schrijven](#leerlingvolgsysteem-notities-schrijven), en lees eerst [Het leerlingvolgsysteem](#het-leerlingvolgsysteem) bij Veiligheid en privacy. Twijfel je, laat deze regel dan weg. |
+   | `SMARTSCHOOL_LVS_WRITE` | Niet verplicht. Alleen als jij en je school dat willen, en alleen samen met `SMARTSCHOOL_LVS`: `true`. Dan schrijft ChatGPT notities in het dossier van een leerling in het LVS, waar je collega's ze lezen, en past het er notities aan of verwijdert ze, voor altijd. ChatGPT schrijft alleen wat jij dicteert of goedkeurt, één leerling per keer, en pas nadat jij ja zei. Zie [Leerlingvolgsysteem: notities schrijven](#leerlingvolgsysteem-notities-schrijven), en lees eerst [Het leerlingvolgsysteem](#het-leerlingvolgsysteem) bij Veiligheid en privacy. Twijfel je, laat deze regel dan weg. |
 
    Laat **Doorgifte van omgevingsvariabele** leeg.
 5. Bewaar, en herstart ChatGPT (zie hieronder).
@@ -312,6 +312,10 @@ Een notitie aanpassen gaat net zo: ChatGPT toont eerst de notitie zoals ze is
 en zoals ze wordt, en past ze pas aan nadat jij ja zei. Bewerkt een collega
 ze net in Smartschool, dan past ChatGPT ze niet aan, tenzij jij dan
 uitdrukkelijk zegt dat het toch moet.
+Een notitie verwijderen is voor altijd: het LVS heeft geen prullenbak.
+ChatGPT toont eerst de leerling en de dag, de categorie en de titel van de
+notitie, zegt dat je ze niet terugkrijgt, en verwijdert ze pas nadat jij ja
+zei, één notitie per keer.
 
 ## 6. Bijwerken naar een nieuwe versie
 
@@ -469,8 +473,9 @@ thuissituatie. Daarom:
   het dossier van een leerling,** waar je collega's ze lezen. Dat zet je
   apart aan, en het staat standaard uit. ChatGPT schrijft alleen wat jij
   dicteert of goedkeurt, één leerling per keer, en pas nadat jij ja zei. Zo
-  past het ook een notitie aan, als Smartschool je ze laat bewerken. Wat je
-  dicteert, gaat ook naar OpenAI.
+  past het ook een notitie aan, als Smartschool je ze laat bewerken, of
+  verwijdert het er een, voor altijd, als Smartschool je dat laat doen. Wat
+  je dicteert, gaat ook naar OpenAI.
 - Smartschool voor ChatGPT bewaart niets uit het LVS op je pc: niet in
   `%USERPROFILE%\.cache\smartschool` en niet in je downloadmap. Wat ChatGPT
   las, staat wel in de chat, zoals alles in een chat: verwijder de chat als

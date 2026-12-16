@@ -147,6 +147,7 @@ void main() {
             'read_lvs_note_template',
             'add_lvs_note',
             'edit_lvs_note',
+            'delete_lvs_note',
           ]);
           final both = lvs == SwitchState.on && write == SwitchState.on;
           expect(group.isOffered, both, reason: '${lvs.name} ${write.name}');
@@ -190,6 +191,7 @@ void main() {
         'read_lvs_note_template',
         'add_lvs_note',
         'edit_lvs_note',
+        'delete_lvs_note',
       ], reason: 'after the six LVS tools that read');
 
       final template = tools['read_lvs_note_template']!;

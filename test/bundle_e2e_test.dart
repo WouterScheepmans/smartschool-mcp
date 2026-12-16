@@ -202,7 +202,7 @@ void main() {
     expect(_skoreTools, hasLength(8));
     expect(_presenceTools, hasLength(4));
     expect(_lvsTools, hasLength(6));
-    expect(_lvsWriteTools, hasLength(3));
+    expect(_lvsWriteTools, hasLength(4));
     expect(
       [for (final tool in tools) (tool as Map)['name']],
       [
@@ -451,77 +451,76 @@ void main() {
     await all.stop();
   });
 
-  test(
-    'installed with "Leerlingvolgsysteem: notities schrijven" ticked: '
-    'Claude Desktop passes it as true; alone it offers no tool, and the '
-    'server says why; with "Leerlingvolgsysteem" ticked too, its tools '
-    'come after the LVS tools, the write marked for approval (#246)',
-    () async {
-      final home = await tempHome();
-      final required = {
-        for (final MapEntry(:key, :value) in fields().entries)
-          if (value['required'] == true) key: ' ',
-      };
-      final untouched = claudeDesktopConfig(
-        manifest,
-        extensionPath: bundle.path,
-        userConfig: required,
-        home: home.path,
-      );
-      expect(untouched?.env[Setting.lvsWrite.envVar], 'false');
+  test('installed with "Leerlingvolgsysteem: notities schrijven" ticked: '
+      'Claude Desktop passes it as true; alone it offers no tool, and the '
+      'server says why; with "Leerlingvolgsysteem" ticked too, its tools '
+      'come after the LVS tools, the write, the edit and the delete marked '
+      'for approval (#246 to #248)', () async {
+    final home = await tempHome();
+    final required = {
+      for (final MapEntry(:key, :value) in fields().entries)
+        if (value['required'] == true) key: ' ',
+    };
+    final untouched = claudeDesktopConfig(
+      manifest,
+      extensionPath: bundle.path,
+      userConfig: required,
+      home: home.path,
+    );
+    expect(untouched?.env[Setting.lvsWrite.envVar], 'false');
 
-      final alone = await startInstalled({
-        ...required,
-        Setting.lvsWrite.fileKey: 'true',
-      }, home);
-      await alone.initialize();
-      final aloneTools = (await alone.request('tools/list'))['tools'] as List;
-      expect([
-        for (final tool in aloneTools) (tool as Map)['name'],
-      ], everyElement(isNot(isIn([..._lvsTools, ..._lvsWriteTools]))));
-      final (_, aloneStatus) = await alone.callTool('smartschool_status');
-      expect(
-        aloneStatus,
-        contains(
-          '\nLeerlingvolgsysteem: notities schrijven: on, but its tools are not '
-          'offered, as ',
-        ),
-      );
-      await alone.stop();
+    final alone = await startInstalled({
+      ...required,
+      Setting.lvsWrite.fileKey: 'true',
+    }, home);
+    await alone.initialize();
+    final aloneTools = (await alone.request('tools/list'))['tools'] as List;
+    expect([
+      for (final tool in aloneTools) (tool as Map)['name'],
+    ], everyElement(isNot(isIn([..._lvsTools, ..._lvsWriteTools]))));
+    final (_, aloneStatus) = await alone.callTool('smartschool_status');
+    expect(
+      aloneStatus,
+      contains(
+        '\nLeerlingvolgsysteem: notities schrijven: on, but its tools are not '
+        'offered, as ',
+      ),
+    );
+    await alone.stop();
 
-      final both = await startInstalled({
-        ...required,
-        Setting.lvs.fileKey: 'true',
-        Setting.lvsWrite.fileKey: 'true',
-      }, home);
-      await both.initialize();
-      final tools = ((await both.request('tools/list'))['tools'] as List)
-          .cast<Map<String, Object?>>();
-      expect([for (final tool in tools) tool['name']].skip(tools.length - 9), [
-        ..._lvsTools,
-        ..._lvsWriteTools,
-      ]);
-      for (final tool in tools.skip(tools.length - 2)) {
-        expect(
-          tool['annotations'],
-          allOf(
-            containsPair('readOnlyHint', false),
-            containsPair('destructiveHint', true),
-          ),
-          reason: '${tool['name']}',
-        );
-      }
-      final (_, text) = await both.callTool('smartschool_status');
+    final both = await startInstalled({
+      ...required,
+      Setting.lvs.fileKey: 'true',
+      Setting.lvsWrite.fileKey: 'true',
+    }, home);
+    await both.initialize();
+    final tools = ((await both.request('tools/list'))['tools'] as List)
+        .cast<Map<String, Object?>>();
+    expect([for (final tool in tools) tool['name']].skip(tools.length - 10), [
+      ..._lvsTools,
+      ..._lvsWriteTools,
+    ]);
+    // The write, the edit and the delete of a note (#246 to #248).
+    for (final tool in tools.skip(tools.length - 3)) {
       expect(
-        text,
-        contains(
-          '\nLeerlingvolgsysteem: notities schrijven: on; access not checked, '
-          'as the connection does not work.\n',
+        tool['annotations'],
+        allOf(
+          containsPair('readOnlyHint', false),
+          containsPair('destructiveHint', true),
         ),
+        reason: '${tool['name']}',
       );
-      await both.stop();
-    },
-  );
+    }
+    final (_, text) = await both.callTool('smartschool_status');
+    expect(
+      text,
+      contains(
+        '\nLeerlingvolgsysteem: notities schrijven: on; access not checked, '
+        'as the connection does not work.\n',
+      ),
+    );
+    await both.stop();
+  });
 
   test('installed with the 6-digit code of the app in "2FA-sleutel": the '
       'server does not refuse it itself but leaves it to the login of the '

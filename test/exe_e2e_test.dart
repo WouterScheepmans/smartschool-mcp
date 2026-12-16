@@ -877,7 +877,7 @@ void main() {
     await server.initialize();
 
     final tools = (await server.request('tools/list'))['tools'] as List;
-    expect(tools, hasLength(105));
+    expect(tools, hasLength(106));
     expect(
       [for (final tool in tools) (tool as Map)['name']],
       containsAll([
@@ -892,6 +892,7 @@ void main() {
         'read_lvs_note_template',
         'add_lvs_note',
         'edit_lvs_note',
+        'delete_lvs_note',
       ]),
       reason: 'the presence and LVS tools are checked too',
     );
@@ -1718,11 +1719,12 @@ void main() {
   });
 
   group('the opt-in switch "Leerlingvolgsysteem: notities schrijven" '
-      '(#246, #247)', () {
+      '(#246, #247, #248)', () {
     const writeTools = [
       'read_lvs_note_template',
       'add_lvs_note',
       'edit_lvs_note',
+      'delete_lvs_note',
     ];
 
     Future<List<Map<String, Object?>>> listTools(ServerProcess server) async =>
@@ -1798,10 +1800,10 @@ void main() {
     });
 
     test('on, with "Leerlingvolgsysteem": its tools come after the LVS tools '
-        'that read, the template read-only, the write and the edit marked '
-        'for approval and not to be repeated, with their arguments; without '
-        'settings they name the missing settings, before any login, and the '
-        'log holds nothing of the note', () async {
+        'that read, the template read-only, the write, the edit and the '
+        'delete marked for approval and not to be repeated, with their '
+        'arguments; without settings they name the missing settings, before '
+        'any login, and the log holds nothing of the note', () async {
       final server = await ServerProcess.start(
         exePath,
         environment: {
@@ -1813,7 +1815,7 @@ void main() {
       await server.initialize();
 
       final tools = await listTools(server);
-      expect(tools, hasLength(93));
+      expect(tools, hasLength(94));
       expect([for (final tool in tools.skip(90)) tool['name']], writeTools);
       final byName = {for (final tool in tools) tool['name']: tool};
       expect(byName['read_lvs_note_template']!['annotations'], {
@@ -1822,7 +1824,7 @@ void main() {
         'idempotentHint': true,
         'openWorldHint': true,
       });
-      for (final name in ['add_lvs_note', 'edit_lvs_note']) {
+      for (final name in ['add_lvs_note', 'edit_lvs_note', 'delete_lvs_note']) {
         expect(byName[name]!['annotations'], {
           'title': isA<String>(),
           'readOnlyHint': false,
@@ -1887,6 +1889,30 @@ void main() {
           contains('do not call this tool again for it'),
         ),
       );
+      final delete = byName['delete_lvs_note']!['inputSchema'] as Map;
+      expect(delete['required'], [
+        'pupil_id',
+        'class_id',
+        'category',
+        'note_id',
+      ]);
+      expect((delete['properties'] as Map).keys, [
+        'pupil_id',
+        'class_id',
+        'category',
+        'note_id',
+        'school_year',
+      ]);
+      expect(
+        byName['delete_lvs_note']!['description'],
+        allOf(
+          contains('for good: the LVS has no trash for notes'),
+          contains('say that the delete is final and cannot be undone'),
+          contains('explicitly said yes to deleting that note'),
+          contains('One note per call.'),
+          contains('do not call this tool again for it'),
+        ),
+      );
 
       final (statusError, status) = await server.callTool('smartschool_status');
       expect(statusError, isNot(true));
@@ -1921,6 +1947,15 @@ void main() {
             'title': 'Testnotitie over het gesprek.',
           },
         ),
+        (
+          'delete_lvs_note',
+          {
+            'pupil_id': 900001,
+            'class_id': 900101,
+            'category': 900411,
+            'note_id': 900331,
+          },
+        ),
       ]) {
         final (isError, text) = await server.callTool(
           tool,
@@ -1941,7 +1976,7 @@ void main() {
       expect(
         log,
         contains(
-          'Leerlingvolgsysteem: notities schrijven: on, 3 tools offered',
+          'Leerlingvolgsysteem: notities schrijven: on, 4 tools offered',
         ),
       );
       expect(log.toLowerCase(), isNot(contains('testnotitie')));

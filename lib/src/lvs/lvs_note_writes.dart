@@ -15,11 +15,12 @@ import 'lvs_format.dart';
 // Writing a note in a pupil's file in the LVS (#246), for
 // `read_lvs_note_template` and `add_lvs_note`, behind the switch
 // "Leerlingvolgsysteem: notities schrijven" ([Setting.lvsWrite]), which is
-// offered only with "Leerlingvolgsysteem" on too; and changing one, for
-// `edit_lvs_note` (#247). The delete (#248) of a note builds on it. With the
-// library's getCategoryRights, getNoteTemplate, addNote and editNote
-// (yvanvds/dartschool#259 to #261): the school's note categories with the
-// account's write rights, a category's fields, and the writes.
+// offered only with "Leerlingvolgsysteem" on too; changing one, for
+// `edit_lvs_note` (#247); and deleting one, for `delete_lvs_note` (#248).
+// With the library's getCategoryRights, getNoteTemplate, addNote, editNote
+// and deleteNote (yvanvds/dartschool#259 to #262): the school's note
+// categories with the account's write rights, a category's fields, and the
+// writes.
 //
 // The LVS checks less than its web client: it saved a note without a title,
 // without its mandatory fields, and in a category without the write right
@@ -294,6 +295,102 @@ void checkLvsWriteRight(
     '${lvsWritableSentence(rights, classId)}',
   );
 }
+
+/// The pupil and the note category of a tool that changes a note in a
+/// pupil's file, as [lvsNoteCategory] reads them: the pupil's file, the
+/// school's note categories with the account's rights, the category, and
+/// the category as the answers name it, by its path and category_id
+/// ([path]).
+typedef LvsNoteCategory = ({
+  LvsPupilFile pupil,
+  LvsCategoryRights rights,
+  LvsCategoryRight category,
+  String path,
+});
+
+/// The pupil [pupilId] of class [classId], and the note category [which]
+/// names ([pickLvsWriteCategory]), for a tool that changes a note of the
+/// pupil's file: `edit_lvs_note` (#247), which then checks the write right
+/// for the class ([checkLvsWriteRight]), and `delete_lvs_note` (#248), which
+/// does not: the library's delete checks the note's own right only
+/// ([LvsNote.canDelete]). Then [lvsCurrentNote] finds the note.
+///
+/// The pupil's file first, without today's status: the library does not
+/// check that the pupil is in the class, and the answers name the pupil
+/// ([lvsFileOf]).
+///
+/// Throws a [ToolError] for a category [pickLvsWriteCategory] refuses, and
+/// the library's errors, such as a pupil the LVS does not know in that
+/// class ([withLvs] words them).
+Future<LvsNoteCategory> lvsNoteCategory(
+  LvsService lvs, {
+  required int pupilId,
+  required int classId,
+  required String which,
+}) async {
+  final pupil = await lvs.getPupilFile(
+    pupilId: pupilId,
+    classId: classId,
+    withTodayStatus: false,
+  );
+  final rights = await lvsCategoryRights(lvs);
+  final category = pickLvsWriteCategory(rights, which, classId: classId);
+  return (
+    pupil: pupil,
+    rights: rights,
+    category: category,
+    path: '${lvsCategoryPath(rights, category)} (category_id ${category.id})',
+  );
+}
+
+/// The note with note_id [noteId] in [target], the category of pupil
+/// [pupilId] of class [classId] ([lvsNoteCategory]), as the LVS lists it
+/// now among the notes of [schoolYear] ([LvsService.getNotes], confidential
+/// ones too): what a tool that changes a note reads right before the
+/// change.
+///
+/// Every edit gives a note a new id (yvanvds/dartschool#261): an edit
+/// replaces the whole note with what it holds now (#247), and a delete by
+/// an older id is answered as done but leaves the note (#262, #248). So a
+/// note is changed only by the id the LVS lists now.
+///
+/// Throws a [ToolError] when the category does not list the note in
+/// [schoolYear], which says to read the notes again with read_lvs_notes.
+Future<LvsNote> lvsCurrentNote(
+  LvsService lvs,
+  LvsNoteCategory target, {
+  required int pupilId,
+  required int classId,
+  required int noteId,
+  required LvsSchoolYear schoolYear,
+}) async {
+  final notes = await lvs.getNotes(
+    pupilId: pupilId,
+    classId: classId,
+    categoryId: target.category.id,
+    schoolYear: schoolYear,
+  );
+  return notes.where((note) => note.id == noteId).firstOrNull ??
+      (throw ToolError(
+        'The LVS lists no note with note_id $noteId in ${target.path} of the '
+        'pupil with pupil_id $pupilId in school year '
+        '${formatLvsSchoolYear(schoolYear)}. Every change gives a note a new '
+        'note_id, so it may have been changed since, or deleted, or it is in '
+        'another category or school year. Read the notes again with '
+        'read_lvs_notes, and take the note_id from there.',
+      ));
+}
+
+/// The file of [pupil], pupil [pupilId] of class [classId], as the answers
+/// of the tools that change a note name it: `the file of Janssens Jan
+/// (class 1A; pupil_id 900001, class_id 900101)`.
+String lvsFileOf(
+  LvsPupilFile pupil, {
+  required int pupilId,
+  required int classId,
+}) =>
+    'the file of ${_label(pupil.name)} (class ${_label(pupil.className)}; '
+    'pupil_id $pupilId, class_id $classId)';
 
 /// What `read_lvs_note_template` answers without a category: the note
 /// categories of [rights] the account may write a note in for a pupil of
@@ -869,8 +966,8 @@ final class LvsWriteNotConfirmed implements Exception {
 }
 
 /// Runs [write], one write of the library to the LVS ([LvsService.addNote],
-/// [LvsService.editNote]; the delete of #248), for the tool [tool], and
-/// turns its failures into what the tool reports.
+/// [LvsService.editNote], [LvsService.deleteNote]), for the tool [tool],
+/// and turns its failures into what the tool reports.
 ///
 /// Runs inside [withLvs], so inside [SmartschoolSession.run], which runs
 /// its action once more when Smartschool refuses the session. That cannot
@@ -880,12 +977,14 @@ final class LvsWriteNotConfirmed implements Exception {
 /// passes on, and the session runs the action again, reads first.
 ///
 /// What tells that nothing was written becomes a [ToolError] that says why:
-/// the library's refusals before it sends anything (no write right, a
-/// category the LVS does not list, a value that does not fit the template,
-/// a request that is not one of its writes, a note someone else is editing,
-/// an upload directory Smartschool did not give) and a refusal of the LVS.
-/// Other login problems pass on: the client logs in before a request, so
-/// before the write.
+/// the library's refusals before it sends anything (no write right, or for
+/// a delete no right to delete the note; a category the LVS does not list,
+/// a value that does not fit the template, a request that is not one of
+/// its writes, a note someone else is editing, an upload directory
+/// Smartschool did not give) and a refusal of the LVS, which [refused]
+/// words when given: the LVS answers a delete of a note it does not know
+/// as it answers a refusal (yvanvds/dartschool#262). Other login problems
+/// pass on: the client logs in before a request, so before the write.
 ///
 /// Anything else may have come after the write went out: an answer the
 /// library cannot read or that does not confirm the write (a plain
@@ -899,6 +998,7 @@ final class LvsWriteNotConfirmed implements Exception {
 Future<T> lvsWriteOnce<T>(
   Future<T> Function() write, {
   required String tool,
+  String? refused,
 }) async {
   try {
     return await write();
@@ -913,10 +1013,18 @@ Future<T> lvsWriteOnce<T>(
     );
   } on SmartschoolLvsNoWriteRightError catch (error) {
     log('$tool: ${lvsLogDescription(error)}');
-    throw const ToolError(
-      'The Smartschool library found, right before the write, that the '
-      'account may not write in this note category for a pupil of this '
-      'class. read_lvs_note_template lists the categories it may write in.',
+    // A delete names no class (yvanvds/dartschool#262): the note's own
+    // rights refused it.
+    throw ToolError(
+      error.classId == null
+          ? 'The Smartschool library found, right before the delete, that '
+                "the note's rights do not let the account delete it, so "
+                'nothing was sent. read_lvs_notes says which notes the '
+                'account may delete.'
+          : 'The Smartschool library found, right before the write, that '
+                'the account may not write in this note category for a '
+                'pupil of this class. read_lvs_note_template lists the '
+                'categories it may write in.',
     );
   } on SmartschoolLvsCategoryNotFoundError catch (error) {
     log('$tool: ${lvsLogDescription(error)}');
@@ -947,10 +1055,12 @@ Future<T> lvsWriteOnce<T>(
     );
   } on SmartschoolLvsAccessDeniedError catch (error) {
     log('$tool: ${lvsLogDescription(error)}');
-    throw const ToolError(
-      "Smartschool's pupil tracking system (LVS) refused this write to the "
-      'account: it may not write notes there, or may not see this pupil. '
-      'smartschool_status says whether the account may write notes.',
+    throw ToolError(
+      refused ??
+          "Smartschool's pupil tracking system (LVS) refused this write to "
+              'the account: it may not write notes there, or may not see '
+              'this pupil. smartschool_status says whether the account may '
+              'write notes.',
     );
   } on ArgumentError catch (error) {
     log('$tool: ${lvsLogDescription(error)}');

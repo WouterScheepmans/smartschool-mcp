@@ -31,7 +31,9 @@ import 'package:xml/xml.dart';
 // ([FakeLvsRead.editNote]), after the check of its edit lock and, when
 // forced, its take-over, two form POSTs to a JSON dispatcher
 // ([FakeLvsRead.noteEditorCheck], [FakeLvsRead.noteEditorForce]); an edited
-// note is gone from the answers under its old id ([FakeLvs.goneNotes]).
+// note is gone from the answers under its old id ([FakeLvs.goneNotes]). The
+// delete of a note of #248 is a command of the XML dispatcher too
+// ([FakeLvsRead.deleteNote]); a deleted note is gone as well.
 
 /// The folder of the fixtures the fake answers with.
 const fakeLvsFixtures = 'test/fixtures/lvs';
@@ -168,6 +170,11 @@ enum FakeLvsRead {
   /// Not a read: the edit of a note (`editNote`, #247): the XML dispatcher
   /// with the one command `lvs_pupils/editPupilNotes` and all of its params.
   editNote,
+
+  /// Not a read: the delete of a note (`deleteNote`, #248): the XML
+  /// dispatcher with the one command `lvs_items/delItem` and its `itemID`,
+  /// `itemType` and `catID`.
+  deleteNote,
 }
 
 /// The fixtures of a pupil's support plan in one period (#156): the plan
@@ -326,7 +333,8 @@ class FakeLvs {
 
   /// The notes no longer in the answers of the notes of a category, by
   /// note id: each note the fake edited, as the LVS lists an edited note
-  /// under its new id only (yvanvds/dartschool#261), and any a test adds.
+  /// under its new id only (yvanvds/dartschool#261), each note it deleted
+  /// (#248), and any a test adds.
   final Set<int> goneNotes = {};
 
   /// The fixture of all of a pupil's notes, by pupil id (#154). A pupil
@@ -470,6 +478,29 @@ class FakeLvs {
       if (r.read == FakeLvsRead.editNote) r.command!.params,
   ];
 
+  /// Whether the fake confirms a delete of a note: when false, it answers
+  /// with a `check` of 0, an answer that does not confirm it.
+  bool confirmsDeletes = true;
+
+  /// Whether the fake answers every delete of a note with the text `geen
+  /// toegang` ("no access"), as the LVS answers the delete of a note it does
+  /// not know (one deleted already) and, as the library takes it, a refusal
+  /// (yvanvds/dartschool#262). It answers so for a note it deleted too.
+  bool deniesDeletes = false;
+
+  /// The ids of the notes the fake deleted (#248), also in [goneNotes].
+  final Set<int> _deleted = {};
+
+  /// When set, a delete of a note fails with it after the fake got it, as
+  /// [saveFailure] does for a save.
+  Object? deleteFailure;
+
+  /// The params of each delete of a note the fake got (#248), in order.
+  List<Map<String, String>> get deletedNotes => [
+    for (final r in requests)
+      if (r.read == FakeLvsRead.deleteNote) r.command!.params,
+  ];
+
   /// Whether the fake keeps the evaluations of the `courseIds` and
   /// `periodIds` asked for, as the results app expects; when false, it
   /// sends all of them, as the LVS might (not captured,
@@ -532,6 +563,9 @@ class FakeLvs {
     if (editFailure case final failure? when read == FakeLvsRead.editNote) {
       throw failure;
     }
+    if (deleteFailure case final failure? when read == FakeLvsRead.deleteNote) {
+      throw failure;
+    }
     if (refusal case final refusal? when refusedReads?.contains(read) ?? true) {
       return _refuse(refusal, options);
     }
@@ -580,6 +614,7 @@ class FakeLvs {
       ),
       FakeLvsRead.noteEditorForce => _takeLock(),
       FakeLvsRead.editNote => _editNote(command!.params),
+      FakeLvsRead.deleteNote => _deleteNote(command!.params),
     };
   }
 
@@ -690,6 +725,11 @@ class FakeLvs {
     ('lvs_pupils', 'savePupilNotes'): (FakeLvsRead.saveNote, _noteParams),
     // The edit of a note (#247), with the params of a save.
     ('lvs_pupils', 'editPupilNotes'): (FakeLvsRead.editNote, _noteParams),
+    // The delete of a note (#248).
+    ('lvs_items', 'delItem'): (
+      FakeLvsRead.deleteNote,
+      {'itemID', 'itemType', 'catID'},
+    ),
   };
 
   /// The params of the save and the edit of a note (#246, #247).
@@ -1004,6 +1044,29 @@ class FakeLvs {
       );
       goneNotes.add(int.parse(params['itemID']!));
     }
+    return _xml(answer);
+  }
+
+  /// The answer to the delete of a note (#248) with [params], as the LVS
+  /// answers it (yvanvds/dartschool#262): its `updateDelItems`
+  /// (`notewrites/deleted.xml`) for the note's id, with its `check` 0 when
+  /// [confirmsDeletes] is off; a confirmed delete puts the note's id in
+  /// [goneNotes]. The old id of a note the fake edited (in [goneNotes]) gets
+  /// `check` 1 too, and the note stays, under its new id. A note the fake
+  /// deleted, or every note with [deniesDeletes], gets the text `geen
+  /// toegang`, as the LVS answers a note it does not know.
+  ResponseBody _deleteNote(Map<String, String> params) {
+    final noteId = int.parse(params['itemID']!);
+    if (deniesDeletes || _deleted.contains(noteId)) {
+      return _html('geen toegang');
+    }
+    final answer = _read('notewrites/deleted.xml')
+        .replaceFirst('<itemID>900331</itemID>', '<itemID>$noteId</itemID>')
+        .replaceFirst(
+          '<check>1</check>',
+          '<check>${confirmsDeletes ? 1 : 0}</check>',
+        );
+    if (confirmsDeletes && goneNotes.add(noteId)) _deleted.add(noteId);
     return _xml(answer);
   }
 

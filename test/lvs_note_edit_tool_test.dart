@@ -117,6 +117,7 @@ void main() {
         'read_lvs_note_template',
         'add_lvs_note',
         'edit_lvs_note',
+        'delete_lvs_note',
       ]);
 
       final edit = tools['edit_lvs_note']!;

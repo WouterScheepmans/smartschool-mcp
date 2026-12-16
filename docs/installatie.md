@@ -80,10 +80,11 @@ Je vraagt het gewoon in een gesprek:
   schrijven in het dossier van één leerling in het leerlingvolgsysteem, in
   een categorie waarin je mag schrijven, met een titel en de velden van die
   categorie. Een notitie aanpassen kan ook, als Smartschool je ze laat
-  bewerken: Claude toont ze eerst zoals ze is en zoals ze wordt. Claude
-  schrijft alleen wat jij dicteert of goedkeurt, en pas nadat jij ja zei: wat
-  erin staat, lezen je collega's. Een notitie verwijderen en bijlagen
-  toevoegen doe je zelf in Smartschool. Dat zet je aan met
+  bewerken: Claude toont ze eerst zoals ze is en zoals ze wordt. Een notitie
+  verwijderen kan ook, als Smartschool je dat laat doen, maar voor altijd:
+  het LVS heeft geen prullenbak. Claude schrijft alleen wat jij dicteert of
+  goedkeurt, en pas nadat jij ja zei: wat erin staat, lezen je collega's.
+  Bijlagen toevoegen doe je zelf in Smartschool. Dat zet je aan met
   **Leerlingvolgsysteem: notities schrijven**. Het staat standaard uit: lees
   eerst [Veiligheid en privacy](#8-veiligheid-en-privacy).
 
@@ -203,7 +204,7 @@ Smartschool-account in je app niet meer, dan mag je dat verwijderen.
    | **Skore-beheer** (niet verplicht) | Alleen als je in Skore de rechten hebt voor puntenbeheer (Rapporten > Modellen en Puntenboeken), zoals een Skore-beheerder: zet het aan. Zie [Skore-beheer](#skore-beheer). De meeste leerkrachten en alle leerlingen laten het uit. Voor je eigen puntenboek heb je het niet nodig (zie [Puntenboek](#puntenboek)). |
    | **Aanwezigheden** (niet verplicht) | Alleen als je in Smartschool de halve-dagaanwezigheden van klassen registreert, zoals de afwezigheidsbeheerder of het leerlingensecretariaat: zet het aan. Zie [Aanwezigheden](#aanwezigheden). De meeste leerkrachten en alle leerlingen laten het uit. |
    | **Leerlingvolgsysteem** (niet verplicht) | Alleen als jij en je school dat willen: dan leest Claude in het leerlingvolgsysteem (LVS), de gevoeligste gegevens over leerlingen in Smartschool. Claude zoekt een leerling op en leest zijn dossier: de notities, de resultaten, het handelingsplan en de afwezigheden. Alleen lezen, één leerling per keer. Zie [Leerlingvolgsysteem](#leerlingvolgsysteem), en lees eerst [Veiligheid en privacy](#8-veiligheid-en-privacy). Twijfel je, laat het dan uit. |
-   | **Leerlingvolgsysteem: notities schrijven** (niet verplicht) | Alleen als jij en je school dat willen, en alleen samen met **Leerlingvolgsysteem**: dan schrijft Claude notities in het dossier van een leerling in het LVS, waar je collega's ze lezen. Claude schrijft alleen wat jij dicteert of goedkeurt, één leerling per keer, en pas nadat jij ja zei. Zie [Leerlingvolgsysteem: notities schrijven](#leerlingvolgsysteem-notities-schrijven), en lees eerst [Veiligheid en privacy](#8-veiligheid-en-privacy). Twijfel je, laat het dan uit. |
+   | **Leerlingvolgsysteem: notities schrijven** (niet verplicht) | Alleen als jij en je school dat willen, en alleen samen met **Leerlingvolgsysteem**: dan schrijft Claude notities in het dossier van een leerling in het LVS, waar je collega's ze lezen. Claude schrijft alleen wat jij dicteert of goedkeurt, één leerling per keer, en pas nadat jij ja zei. Zo past het ook een notitie aan, of verwijdert het er een, voor altijd. Zie [Leerlingvolgsysteem: notities schrijven](#leerlingvolgsysteem-notities-schrijven), en lees eerst [Veiligheid en privacy](#8-veiligheid-en-privacy). Twijfel je, laat het dan uit. |
 
 4. Sla het formulier op en zorg dat de extensie aan staat (ingeschakeld).
 
@@ -724,12 +725,12 @@ dan toegang aan de Smartschool-beheerder van je school, of zet
   hoeveel er zijn. Wil je ze toch, vraag er dan uitdrukkelijk naar.
 
 Met alleen **Leerlingvolgsysteem** aan leest Claude in het LVS alleen: het
-kan er niets veranderen. Een notitie schrijven en aanpassen kan met
-**Leerlingvolgsysteem: notities schrijven** aan (zie
-[hieronder](#leerlingvolgsysteem-notities-schrijven)). Een notitie
-verwijderen, een handelingsplan aanpassen of een afwezigheid registreren doe
-je zelf in Smartschool. Claude leest één leerling per keer, nooit de
-notities of resultaten van een hele klas tegelijk.
+kan er niets veranderen. Een notitie schrijven, aanpassen en verwijderen kan
+met **Leerlingvolgsysteem: notities schrijven** aan (zie
+[hieronder](#leerlingvolgsysteem-notities-schrijven)). Een handelingsplan
+aanpassen of een afwezigheid registreren doe je zelf in Smartschool. Claude
+leest één leerling per keer, nooit de notities of resultaten van een hele
+klas tegelijk.
 Wat het uit het LVS leest, bewaart de extensie niet op je pc (zie
 [Wat bewaart de extensie, en waar?](#wat-bewaart-de-extensie-en-waar)).
 
@@ -782,6 +783,12 @@ Smartschool-verbinding?" zegt in hoeveel categorieën dat kan.
   erin komt, de dag en of ze vertrouwelijk is. **Pas als jij ja zegt, past
   Claude de notitie aan.** Velden die je niet noemt, en bijlagen, blijven
   zoals ze zijn.
+- "Verwijder de notitie die ik vandaag per vergissing bij Jan Janssens
+  schreef."
+  Claude leest de notities van Jan, en toont de notitie die het zou
+  verwijderen: de leerling (naam en klas), de dag, de categorie en de titel.
+  Het zegt erbij dat je ze niet terugkrijgt. **Pas als jij ja zegt,
+  verwijdert Claude de notitie.** Eén notitie per keer.
 
 Een notitie krijgt standaard de dag van vandaag, en is niet vertrouwelijk,
 tenzij je dat vraagt. Een veld dat je niet invult, blijft leeg, ook een veld
@@ -802,9 +809,19 @@ de notitie over; wat je collega daarna bewaart, kan jouw aanpassing dan
 overschrijven. Ook een aanpassing stuurt Claude één keer: is het niet zeker
 of ze doorging, dan leest het eerst de notities opnieuw.
 
-Wat Claude nog niet kan: een notitie verwijderen, bijlagen toevoegen of
-aanpassen, een notitie voor meer leerlingen tegelijk, en een notitie aan
-iemand toewijzen. Dat doe je zelf in Smartschool.
+**Een notitie verwijderen is voor altijd.** Het LVS heeft geen prullenbak
+voor notities: Claude noch Smartschool zet een verwijderde notitie terug.
+Het kan alleen als Smartschool je de notitie laat verwijderen (Claude zegt
+het bij elke notitie), en vertrouwelijke notities alleen als je er eerst
+uitdrukkelijk naar vroeg. Claude leest de notities vlak voor het
+verwijderen opnieuw: is de notitie intussen aangepast of al verwijderd, dan
+verwijdert het niets en leest het de notities eerst opnieuw. Ook het
+verwijderen stuurt Claude één keer: is het niet zeker of het doorging, dan
+leest het eerst de notities opnieuw.
+
+Wat Claude nog niet kan: bijlagen toevoegen of aanpassen, een notitie voor
+meer leerlingen tegelijk, en een notitie aan iemand toewijzen. Dat doe je
+zelf in Smartschool.
 
 ### Bestanden bewaren
 
@@ -845,7 +862,7 @@ Claude waar het bestand staat: open het zelf, of sleep het in het gesprek.
   **Aanwezigheden** aan de halve-dagaanwezigheden, en met
   **Leerlingvolgsysteem** aan het leerlingvolgsysteem, waarin ze leest, en
   met **Leerlingvolgsysteem: notities schrijven** ook aan een notitie
-  schrijft en aanpast. Andere onderdelen van Smartschool kent ze niet. Op Intradesk maakt
+  schrijft, aanpast en verwijdert. Andere onderdelen van Smartschool kent ze niet. Op Intradesk maakt
   ze mappen en weblinks, zet ze bestanden van je pc in een map en verplaatst
   ze mappen, bestanden en weblinks naar de prullenbak: iets hernoemen of naar
   een andere map
@@ -1116,7 +1133,8 @@ thuissituatie. Daarom:
   notities in het dossier van een leerling,** waar je collega's ze lezen.
   Dat zet je apart aan, en het staat standaard uit. Claude schrijft alleen
   wat jij dicteert of goedkeurt, één leerling per keer, en pas nadat jij ja
-  zei. Zo past het ook een notitie aan, als Smartschool je ze laat bewerken.
+  zei. Zo past het ook een notitie aan, als Smartschool je ze laat bewerken,
+  of verwijdert het er een, voor altijd, als Smartschool je dat laat doen.
   Wat je dicteert, gaat ook naar Anthropic.
 - De extensie bewaart niets uit het LVS op je pc (zie
   [Wat bewaart de extensie, en waar?](#wat-bewaart-de-extensie-en-waar)).
@@ -1141,8 +1159,8 @@ Pas de zin over het betalende abonnement daaraan aan. -->
   punten en feedback in op jouw naam. Met **Aanwezigheden** aan registreert
   ze te laat en aanwezig op jouw naam. Ook dat telkens pas na jouw akkoord.
   In het leerlingvolgsysteem leest ze, en met **Leerlingvolgsysteem:
-  notities schrijven** aan schrijft ze er notities op jouw naam en past ze
-  er notities aan, ook dat pas na jouw akkoord.
+  notities schrijven** aan schrijft ze er notities op jouw naam, past ze er
+  notities aan en verwijdert ze er notities, ook dat pas na jouw akkoord.
 
 ## 9. Verwijderen
 

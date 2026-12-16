@@ -711,10 +711,11 @@ void main() {
           'read_lvs_note_template',
           'add_lvs_note',
           'edit_lvs_note',
+          'delete_lvs_note',
         ],
         reason:
             'no LVS tool but the ones that read, and those that write a '
-            'note behind a switch of their own (#246, #247)',
+            'note behind a switch of their own (#246, #247, #248)',
       );
       expect(
         section,
@@ -1061,6 +1062,7 @@ void main() {
         'read_lvs_note_template',
         'add_lvs_note',
         'edit_lvs_note',
+        'delete_lvs_note',
       ]);
       expect(_gitHubAnchor(Setting.lvsWrite.formTitle), anchor.substring(1));
       expect(
@@ -1124,9 +1126,9 @@ void main() {
           ),
           contains('dan schrijft het ze niet nog eens'),
           contains(
-            'Wat Claude nog niet kan: een notitie verwijderen, bijlagen '
-            'toevoegen of aanpassen, een notitie voor meer leerlingen '
-            'tegelijk, en een notitie aan iemand toewijzen.',
+            'Wat Claude nog niet kan: bijlagen toevoegen of aanpassen, een '
+            'notitie voor meer leerlingen tegelijk, en een notitie aan iemand '
+            'toewijzen.',
           ),
         ),
       );
@@ -1166,6 +1168,40 @@ void main() {
         contains(
           'ChatGPT toont eerst de notitie zoals ze is en zoals ze wordt, en '
           'past ze pas aan nadat jij ja zei.',
+        ),
+      );
+      // Deleting a note (#248): for good, shown with the warning first,
+      // after the user's yes, one note per call.
+      final delete = tools['delete_lvs_note']!;
+      expect(delete.toolAnnotations?.destructiveHint, isTrue);
+      expect(
+        delete.description,
+        allOf(
+          contains('for good: the LVS has no trash for notes'),
+          contains('say that the delete is final and cannot be undone'),
+          contains('explicitly said yes to deleting that note'),
+          contains('One note per call.'),
+        ),
+      );
+      expect(
+        section,
+        allOf(
+          contains('**Pas als jij ja zegt, verwijdert Claude de notitie.**'),
+          contains(
+            'de leerling (naam en klas), de dag, de categorie en de titel. '
+            'Het zegt erbij dat je ze niet terugkrijgt.',
+          ),
+          contains('**Een notitie verwijderen is voor altijd.**'),
+        ),
+      );
+      expect(
+        chatGptSection,
+        contains(
+          'Een notitie verwijderen is voor altijd: het LVS heeft geen '
+          'prullenbak. ChatGPT toont eerst de leerling en de dag, de '
+          'categorie en de titel van de notitie, zegt dat je ze niet '
+          'terugkrijgt, en verwijdert ze pas nadat jij ja zei, één notitie '
+          'per keer.',
         ),
       );
       for (final (part, assistant, writeSwitch) in [

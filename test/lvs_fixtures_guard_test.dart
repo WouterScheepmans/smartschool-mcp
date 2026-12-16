@@ -328,9 +328,12 @@ const lvsFixtureKinds = <LvsFixtureKind>[
     about:
         'Answers of the XML dispatcher to the save of a new note '
         '(yvanvds/dartschool#258, #260, #246): lvs_pupils/savePupilNotes with '
-        'refreshPupilNotes 0, action showStartPage; and to the edit of a note '
+        'refreshPupilNotes 0, action showStartPage; to the edit of a note '
         '(yvanvds/dartschool#261, #247): lvs_pupils/editPupilNotes, action '
-        'renderPupilNotes, the notes of the category, as in `notes`.',
+        'renderPupilNotes, the notes of the category, as in `notes`; and to '
+        'the delete of a note (yvanvds/dartschool#262, #248): '
+        'lvs_items/delItem, action updateDelItems, a handler with check, '
+        'itemID and itemType.',
     // As in `notes`, and as the library's guard has them: `studierichting`
     // and `classDesc` describe a class, `title` is a note's title and a
     // field's label, `keyword` a teacher's keyword on the pupil, `fileName`
