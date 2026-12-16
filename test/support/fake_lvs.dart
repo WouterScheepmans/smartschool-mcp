@@ -26,8 +26,12 @@ import 'package:xml/xml.dart';
 // pupil. The writes of a note of #246 come with two reads: the school's
 // note categories with the account's write rights, JSON as text from a JSON
 // dispatcher, and a category's template, a command of the XML dispatcher;
-// the save of a note is a command of the XML dispatcher too, the one write
-// the fake takes ([FakeLvsRead.saveNote]).
+// the save of a note is a command of the XML dispatcher too
+// ([FakeLvsRead.saveNote]). The edit of a note of #247 is one as well
+// ([FakeLvsRead.editNote]), after the check of its edit lock and, when
+// forced, its take-over, two form POSTs to a JSON dispatcher
+// ([FakeLvsRead.noteEditorCheck], [FakeLvsRead.noteEditorForce]); an edited
+// note is gone from the answers under its old id ([FakeLvs.goneNotes]).
 
 /// The folder of the fixtures the fake answers with.
 const fakeLvsFixtures = 'test/fixtures/lvs';
@@ -146,10 +150,24 @@ enum FakeLvsRead {
   /// `catID`.
   noteTemplate,
 
-  /// Not a read: the save of a new note (`addNote`, #246), the one write
-  /// the fake takes: the XML dispatcher with the one command
-  /// `lvs_pupils/savePupilNotes` and all of its params.
+  /// Not a read: the save of a new note (`addNote`, #246): the XML
+  /// dispatcher with the one command `lvs_pupils/savePupilNotes` and all of
+  /// its params.
   saveNote,
+
+  /// Not a read: the check of a note's edit lock before an edit (`editNote`,
+  /// #247): `POST /?module=LVS&file=jqDispatcher_item&function=`
+  /// `checkItemEditor` with `itemID` only.
+  noteEditorCheck,
+
+  /// Not a read: the take-over of a note's edit lock (`editNote` with
+  /// `force`, #247): `POST /?module=LVS&file=jqDispatcher_item&function=`
+  /// `forceMeAsEditor` with `itemID` only.
+  noteEditorForce,
+
+  /// Not a read: the edit of a note (`editNote`, #247): the XML dispatcher
+  /// with the one command `lvs_pupils/editPupilNotes` and all of its params.
+  editNote,
 }
 
 /// The fixtures of a pupil's support plan in one period (#156): the plan
@@ -302,7 +320,14 @@ class FakeLvs {
     (fakeLvsJan.pupilId, 900402): 'notes/subcategory.xml',
     (fakeLvsJan.pupilId, 900404): 'notes/subcategory_deep.xml',
     (fakeLvsMarie.pupilId, 900401): 'notes/category_empty.xml',
+    // The notes of a category the account may write in (#247), to change.
+    (fakeLvsJan.pupilId, 900411): 'notes/category_writable.xml',
   };
+
+  /// The notes no longer in the answers of the notes of a category, by
+  /// note id: each note the fake edited, as the LVS lists an edited note
+  /// under its new id only (yvanvds/dartschool#261), and any a test adds.
+  final Set<int> goneNotes = {};
 
   /// The fixture of all of a pupil's notes, by pupil id (#154). A pupil
   /// without one, or asked for in another class than their file's, gets an
@@ -425,6 +450,26 @@ class FakeLvs {
       if (r.read == FakeLvsRead.saveNote) r.command!.params,
   ];
 
+  /// Whether someone else is editing the notes (their edit lock, #247):
+  /// the check before an edit then answers so (`editlock/locked.json`), and
+  /// a take-over of the lock ends it.
+  bool noteLocked = false;
+
+  /// Whether the fake confirms an edit of a note: when false, it answers
+  /// with the notes of the category without one of the title sent, an
+  /// answer that does not confirm it.
+  bool confirmsEdits = true;
+
+  /// When set, an edit of a note fails with it after the fake got it, as
+  /// [saveFailure] does for a save.
+  Object? editFailure;
+
+  /// The params of each edit of a note the fake got (#247), in order.
+  List<Map<String, String>> get editedNotes => [
+    for (final r in requests)
+      if (r.read == FakeLvsRead.editNote) r.command!.params,
+  ];
+
   /// Whether the fake keeps the evaluations of the `courseIds` and
   /// `periodIds` asked for, as the results app expects; when false, it
   /// sends all of them, as the LVS might (not captured,
@@ -484,6 +529,9 @@ class FakeLvs {
     if (saveFailure case final failure? when read == FakeLvsRead.saveNote) {
       throw failure;
     }
+    if (editFailure case final failure? when read == FakeLvsRead.editNote) {
+      throw failure;
+    }
     if (refusal case final refusal? when refusedReads?.contains(read) ?? true) {
       return _refuse(refusal, options);
     }
@@ -527,6 +575,11 @@ class FakeLvs {
         ),
       ),
       FakeLvsRead.saveNote => _saveNote(command!.params),
+      FakeLvsRead.noteEditorCheck => _dispatcherJson(
+        noteLocked ? 'editlock/locked.json' : 'editlock/free.json',
+      ),
+      FakeLvsRead.noteEditorForce => _takeLock(),
+      FakeLvsRead.editNote => _editNote(command!.params),
     };
   }
 
@@ -634,27 +687,29 @@ class FakeLvs {
     ),
     // The template of a category, and the save of a new note (#246).
     ('lvs_cats', 'getCatParams'): (FakeLvsRead.noteTemplate, {'catID'}),
-    ('lvs_pupils', 'savePupilNotes'): (
-      FakeLvsRead.saveNote,
-      {
-        'groupID',
-        'fixedData',
-        'variableData',
-        'itemID',
-        'userID',
-        'catID',
-        'private',
-        'filesToDelete',
-        'createDate',
-        'toolbarSide',
-        'bulkEdit',
-        'bulkPupils',
-        'gotoAfterItemSave',
-        'refreshPupilNotes',
-        'filesToCopy',
-        'referenceId',
-      },
-    ),
+    ('lvs_pupils', 'savePupilNotes'): (FakeLvsRead.saveNote, _noteParams),
+    // The edit of a note (#247), with the params of a save.
+    ('lvs_pupils', 'editPupilNotes'): (FakeLvsRead.editNote, _noteParams),
+  };
+
+  /// The params of the save and the edit of a note (#246, #247).
+  static const _noteParams = {
+    'groupID',
+    'fixedData',
+    'variableData',
+    'itemID',
+    'userID',
+    'catID',
+    'private',
+    'filesToDelete',
+    'createDate',
+    'toolbarSide',
+    'bulkEdit',
+    'bulkPupils',
+    'gotoAfterItemSave',
+    'refreshPupilNotes',
+    'filesToCopy',
+    'referenceId',
   };
 
   /// The command of the dispatcher's `command` form field [xml]: a
@@ -754,6 +809,13 @@ class FakeLvs {
         // The note categories with the write rights (#246): no form fields.
         ('jqDispatcher_settings', 'getCategories') when form.isEmpty =>
           FakeLvsRead.categoryRights,
+        // A note's edit lock (#247): its itemID only.
+        ('jqDispatcher_item', 'checkItemEditor')
+            when exactly(form, {'itemID'}) =>
+          FakeLvsRead.noteEditorCheck,
+        ('jqDispatcher_item', 'forceMeAsEditor')
+            when exactly(form, {'itemID'}) =>
+          FakeLvsRead.noteEditorForce,
         _ => null,
       };
     }
@@ -847,7 +909,7 @@ class FakeLvs {
       );
     }
     if (categoryNotes[(pupilId, categoryId)] case final fixture?) {
-      return _xml(_read(fixture));
+      return _xml(_withoutGoneNotes(_read(fixture)));
     }
     return _xml(
       _withIds(
@@ -896,6 +958,53 @@ class FakeLvs {
           '<catID>${params['catID']}</catID>',
         );
     return _xml(saved);
+  }
+
+  /// [xml], an answer of the notes of a category, without the notes of
+  /// [goneNotes].
+  String _withoutGoneNotes(String xml) => xml.replaceAllMapped(
+    RegExp(r'\s*<item>.*?</item>', dotAll: true),
+    (item) {
+      final id = RegExp(r'<itemID>(\d+)</itemID>').firstMatch(item[0]!)?[1];
+      return goneNotes.contains(int.tryParse(id ?? '')) ? '' : item[0]!;
+    },
+  );
+
+  /// The answer to the take-over of a note's edit lock (#247), which ends
+  /// [noteLocked]. What the LVS answers it was not captured
+  /// (yvanvds/dartschool#261): the library takes any answer with HTTP 200.
+  ResponseBody _takeLock() {
+    noteLocked = false;
+    return _json('', type: 'text/html; charset=UTF-8');
+  }
+
+  /// The answer to the edit of a note (#247) with [params]: the notes of
+  /// the category, as the LVS answers an edit (yvanvds/dartschool#261),
+  /// with the edited note under the next note id ([nextNoteId]), dated and
+  /// made confidential or not as the edit says, and with its title unless
+  /// [confirmsEdits] is off. A confirmed edit puts the old id in
+  /// [goneNotes].
+  ResponseBody _editNote(Map<String, String> params) {
+    final noteId = nextNoteId++;
+    final title = (jsonDecode(params['fixedData']!) as Map)['title'];
+    var answer = _read('notewrites/edited.xml')
+        .replaceAll('<itemID>900341</itemID>', '<itemID>$noteId</itemID>')
+        .replaceFirst(
+          '<date>1917856800</date>',
+          '<date>${params['createDate']}</date>',
+        )
+        .replaceFirst(
+          '<privateFile>0</privateFile>',
+          '<privateFile>${params['private']}</privateFile>',
+        );
+    if (confirmsEdits) {
+      answer = answer.replaceFirst(
+        '<title><![CDATA[Testnotitie na de wijziging.]]></title>',
+        '<title><![CDATA[$title]]></title>',
+      );
+      goneNotes.add(int.parse(params['itemID']!));
+    }
+    return _xml(answer);
   }
 
   /// [xml], an answer of the dispatcher, with [pupilId] as its pupil (the

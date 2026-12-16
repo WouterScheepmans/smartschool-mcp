@@ -877,7 +877,7 @@ void main() {
     await server.initialize();
 
     final tools = (await server.request('tools/list'))['tools'] as List;
-    expect(tools, hasLength(104));
+    expect(tools, hasLength(105));
     expect(
       [for (final tool in tools) (tool as Map)['name']],
       containsAll([
@@ -891,6 +891,7 @@ void main() {
         'read_lvs_absences',
         'read_lvs_note_template',
         'add_lvs_note',
+        'edit_lvs_note',
       ]),
       reason: 'the presence and LVS tools are checked too',
     );
@@ -1717,8 +1718,12 @@ void main() {
   });
 
   group('the opt-in switch "Leerlingvolgsysteem: notities schrijven" '
-      '(#246)', () {
-    const writeTools = ['read_lvs_note_template', 'add_lvs_note'];
+      '(#246, #247)', () {
+    const writeTools = [
+      'read_lvs_note_template',
+      'add_lvs_note',
+      'edit_lvs_note',
+    ];
 
     Future<List<Map<String, Object?>>> listTools(ServerProcess server) async =>
         ((await server.request('tools/list'))['tools'] as List)
@@ -1793,10 +1798,10 @@ void main() {
     });
 
     test('on, with "Leerlingvolgsysteem": its tools come after the LVS tools '
-        'that read, the template read-only, the write marked for approval '
-        'and not to be repeated, with their arguments; without settings '
-        'they name the missing settings, before any login, and the log holds '
-        'nothing of the note', () async {
+        'that read, the template read-only, the write and the edit marked '
+        'for approval and not to be repeated, with their arguments; without '
+        'settings they name the missing settings, before any login, and the '
+        'log holds nothing of the note', () async {
       final server = await ServerProcess.start(
         exePath,
         environment: {
@@ -1808,7 +1813,7 @@ void main() {
       await server.initialize();
 
       final tools = await listTools(server);
-      expect(tools, hasLength(92));
+      expect(tools, hasLength(93));
       expect([for (final tool in tools.skip(90)) tool['name']], writeTools);
       final byName = {for (final tool in tools) tool['name']: tool};
       expect(byName['read_lvs_note_template']!['annotations'], {
@@ -1817,13 +1822,15 @@ void main() {
         'idempotentHint': true,
         'openWorldHint': true,
       });
-      expect(byName['add_lvs_note']!['annotations'], {
-        'title': isA<String>(),
-        'readOnlyHint': false,
-        'destructiveHint': true,
-        'idempotentHint': false,
-        'openWorldHint': true,
-      });
+      for (final name in ['add_lvs_note', 'edit_lvs_note']) {
+        expect(byName[name]!['annotations'], {
+          'title': isA<String>(),
+          'readOnlyHint': false,
+          'destructiveHint': true,
+          'idempotentHint': false,
+          'openWorldHint': true,
+        }, reason: name);
+      }
       final template = byName['read_lvs_note_template']!['inputSchema'] as Map;
       expect(template['required'], ['class_id']);
       expect((template['properties'] as Map).keys, ['class_id', 'category']);
@@ -1852,6 +1859,34 @@ void main() {
           contains('do not call this tool again for it'),
         ),
       );
+      final edit = byName['edit_lvs_note']!['inputSchema'] as Map;
+      expect(edit['required'], ['pupil_id', 'class_id', 'category', 'note_id']);
+      expect((edit['properties'] as Map).keys, [
+        'pupil_id',
+        'class_id',
+        'category',
+        'note_id',
+        'school_year',
+        'title',
+        'fields',
+        'day',
+        'confidential',
+        'force',
+      ]);
+      expect((edit['properties'] as Map)['force'], {
+        'type': 'boolean',
+        'description': contains('explicitly asks'),
+      });
+      expect(
+        byName['edit_lvs_note']!['description'],
+        allOf(
+          contains('show the user the note as it is now and as it will be'),
+          contains('explicitly said yes to that change'),
+          contains('Change only what the user dictated or approved'),
+          contains('Every change gives the note a new note_id'),
+          contains('do not call this tool again for it'),
+        ),
+      );
 
       final (statusError, status) = await server.callTool('smartschool_status');
       expect(statusError, isNot(true));
@@ -1876,6 +1911,16 @@ void main() {
             ],
           },
         ),
+        (
+          'edit_lvs_note',
+          {
+            'pupil_id': 900001,
+            'class_id': 900101,
+            'category': 900411,
+            'note_id': 900331,
+            'title': 'Testnotitie over het gesprek.',
+          },
+        ),
       ]) {
         final (isError, text) = await server.callTool(
           tool,
@@ -1896,12 +1941,13 @@ void main() {
       expect(
         log,
         contains(
-          'Leerlingvolgsysteem: notities schrijven: on, 2 tools offered',
+          'Leerlingvolgsysteem: notities schrijven: on, 3 tools offered',
         ),
       );
       expect(log.toLowerCase(), isNot(contains('testnotitie')));
       expect(log.toLowerCase(), isNot(contains('testtekst')));
       expect(log.toLowerCase(), isNot(contains('testsectie')));
+      expect(log, isNot(contains('900331')));
     });
   });
 

@@ -49,7 +49,7 @@ final _lvsTools = [
 
 /// The tools of the manifest that the server offers only with the switches
 /// "Leerlingvolgsysteem" and "Leerlingvolgsysteem: notities schrijven" on
-/// (#246).
+/// (#246, #247).
 final _lvsWriteTools = [
   for (final tool in lvsWriteOptIn(
     SmartschoolSession(const ExtensionSettings()),
@@ -202,7 +202,7 @@ void main() {
     expect(_skoreTools, hasLength(8));
     expect(_presenceTools, hasLength(4));
     expect(_lvsTools, hasLength(6));
-    expect(_lvsWriteTools, hasLength(2));
+    expect(_lvsWriteTools, hasLength(3));
     expect(
       [for (final tool in tools) (tool as Map)['name']],
       [
@@ -497,17 +497,20 @@ void main() {
       await both.initialize();
       final tools = ((await both.request('tools/list'))['tools'] as List)
           .cast<Map<String, Object?>>();
-      expect([for (final tool in tools) tool['name']].skip(tools.length - 8), [
+      expect([for (final tool in tools) tool['name']].skip(tools.length - 9), [
         ..._lvsTools,
         ..._lvsWriteTools,
       ]);
-      expect(
-        tools.last['annotations'],
-        allOf(
-          containsPair('readOnlyHint', false),
-          containsPair('destructiveHint', true),
-        ),
-      );
+      for (final tool in tools.skip(tools.length - 2)) {
+        expect(
+          tool['annotations'],
+          allOf(
+            containsPair('readOnlyHint', false),
+            containsPair('destructiveHint', true),
+          ),
+          reason: '${tool['name']}',
+        );
+      }
       final (_, text) = await both.callTool('smartschool_status');
       expect(
         text,

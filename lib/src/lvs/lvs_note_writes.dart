@@ -15,11 +15,11 @@ import 'lvs_format.dart';
 // Writing a note in a pupil's file in the LVS (#246), for
 // `read_lvs_note_template` and `add_lvs_note`, behind the switch
 // "Leerlingvolgsysteem: notities schrijven" ([Setting.lvsWrite]), which is
-// offered only with "Leerlingvolgsysteem" on too. The edit (#247) and the
-// delete (#248) of a note build on it. With the library's
-// getCategoryRights, getNoteTemplate and addNote (yvanvds/dartschool#259,
-// #260): the school's note categories with the account's write rights, a
-// category's fields, and the write.
+// offered only with "Leerlingvolgsysteem" on too; and changing one, for
+// `edit_lvs_note` (#247). The delete (#248) of a note builds on it. With the
+// library's getCategoryRights, getNoteTemplate, addNote and editNote
+// (yvanvds/dartschool#259 to #261): the school's note categories with the
+// account's write rights, a category's fields, and the writes.
 //
 // The LVS checks less than its web client: it saved a note without a title,
 // without its mandatory fields, and in a category without the write right
@@ -444,6 +444,33 @@ String? _startsWith(LvsTemplateField field) {
   }
 }
 
+/// The `fields` argument of the tools that write a note, with [description]:
+/// a list of `{param_id, value}` ([lvsFieldsArgument]).
+Schema lvsFieldsSchema({required String description}) => Schema.list(
+  description: description,
+  items: Schema.object(
+    properties: {
+      'param_id': Schema.int(
+        description: 'The param_id of the field.',
+        minimum: 1,
+      ),
+      'value': Schema.combined(
+        description:
+            'A text (plain for a text field, Markdown for a rich text '
+            'field); an option_id for a choice of one (radio buttons, a '
+            'drop-down list); a list of option_ids for check boxes; a day '
+            'like 2030-10-01 for a date field.',
+        anyOf: [
+          Schema.string(),
+          Schema.int(minimum: 1),
+          Schema.list(items: Schema.int(minimum: 1)),
+        ],
+      ),
+    },
+    required: ['param_id', 'value'],
+  ),
+);
+
 /// A field of the `fields` argument of a tool that writes a note: the
 /// field's param_id and its value as given, before the category's template
 /// tells what it takes ([lvsFieldValues]).
@@ -513,9 +540,11 @@ typedef LvsFieldValues = ({Map<int, LvsFieldValue> values, Set<int> filled});
 ///   one);
 /// - a date: a day like `2030-10-01`.
 ///
-/// A text or rich text that is blank is left out: the field stays empty, as
-/// it does when it is left out. A heading, attachments (#249) and a field
-/// of a type the server does not know take no value here.
+/// For a new note, a text or rich text that is blank is left out: the field
+/// stays empty, as it does when it is left out. For an [edit] (#247), where
+/// a field left out keeps the note's value, a blank text is an empty one:
+/// it empties the field. A heading, attachments (#249) and a field of a
+/// type the server does not know take no value here.
 ///
 /// Throws a [ToolError] for a param_id that is not a field of [template], a
 /// value [template]'s field does not take, or an option_id that is not one
@@ -525,6 +554,7 @@ LvsFieldValues lvsFieldValues(
   List<LvsFieldArgument> fields,
   LvsNoteTemplate template, {
   required String category,
+  bool edit = false,
 }) {
   final values = <int, LvsFieldValue>{};
   final filled = <int>{};
@@ -536,7 +566,10 @@ LvsFieldValues lvsFieldValues(
         'their param_id, are those read_lvs_note_template lists for it.',
       );
     }
-    if (_fieldValue(field, value) case (final converted, :final fills)) {
+    if (_fieldValue(field, value, edit: edit) case (
+      final converted,
+      :final fills,
+    )) {
       values[paramId] = converted;
       if (fills) filled.add(paramId);
     }
@@ -545,11 +578,12 @@ LvsFieldValues lvsFieldValues(
 }
 
 /// [value] for [field], with whether it fills the field in, or `null` for
-/// a blank text; see [lvsFieldValues].
+/// a blank text of a new note; see [lvsFieldValues].
 (LvsFieldValue, {bool fills})? _fieldValue(
   LvsTemplateField field,
-  Object? value,
-) {
+  Object? value, {
+  required bool edit,
+}) {
   final name = lvsFieldName(field);
   ToolError takes(String what) =>
       ToolError('$name takes $what; the value given is not one.');
@@ -560,12 +594,14 @@ LvsFieldValues lvsFieldValues(
         final int number => '$number',
         _ => throw takes('a text'),
       };
-      if (text.trim().isEmpty) return null;
+      final blank = text.trim().isEmpty;
+      if (blank && !edit) return null;
+      final sent = blank ? '' : text;
       return (
         field.type == LvsNoteFieldType.text
-            ? LvsFieldValue.text(text)
-            : LvsFieldValue.richText(markdownToHtml(text)),
-        fills: true,
+            ? LvsFieldValue.text(sent)
+            : LvsFieldValue.richText(blank ? '' : markdownToHtml(sent)),
+        fills: !blank,
       );
     case LvsNoteFieldType.radio || LvsNoteFieldType.select:
       final id = _optionId(value) ?? (throw takes('one option_id'));
@@ -594,8 +630,13 @@ LvsFieldValues lvsFieldValues(
       );
     case LvsNoteFieldType.attachment:
       throw ToolError(
-        '$name holds attachments, which add_lvs_note cannot add: leave it '
-        'out of fields, and add the files to the note in Smartschool itself.',
+        edit
+            ? '$name holds attachments, which edit_lvs_note does not change: '
+                  'leave it out of fields, and the note keeps its attachments '
+                  'there. Change them in Smartschool itself.'
+            : '$name holds attachments, which add_lvs_note cannot add: leave '
+                  'it out of fields, and add the files to the note in '
+                  'Smartschool itself.',
       );
     case LvsNoteFieldType.unknown:
       throw ToolError(
@@ -661,9 +702,98 @@ void checkLvsMandatoryFields(
           !values.filled.contains(field.paramId))
         field,
   ];
-  if (missing.isEmpty) return;
+  if (missing.isNotEmpty) throw _missingMandatory(missing, category);
+}
+
+/// Throws a [ToolError] when [note], as the LVS holds it, would not fit
+/// [template], the template of [category] ([lvsDescribeCategory]), after an
+/// edit with [values] ([lvsFieldValues] with `edit`), which keeps the
+/// note's own value in every field it does not give (#247). The library
+/// checks the same before it sends anything, but names a field by its place
+/// in the template; this names it by its label and param_id, and never
+/// quotes a value:
+///
+/// - a field of a type the server does not know that holds a value in
+///   [note]: the library cannot send it back, and an edit would empty it;
+/// - a mandatory attachment field without a file in [note]: edit_lvs_note
+///   adds no files;
+/// - a mandatory field that holds no value after the edit: one given blank,
+///   or one left out that [note] holds nothing in (a text or rich text that
+///   is blank, no option, no check box, no day).
+void checkLvsNoteAfterEdit(
+  LvsNoteTemplate template,
+  LvsNote note,
+  LvsFieldValues values, {
+  required String category,
+}) {
+  final held = {for (final field in note.fields) field.paramId: field};
+  final unknown = [
+    for (final field in template.fields)
+      if (field.type == LvsNoteFieldType.unknown &&
+          (held[field.paramId]?.rawValue.trim().isNotEmpty ?? false))
+        field,
+  ];
+  if (unknown.isNotEmpty) {
+    throw ToolError(
+      'The note holds a value in ${unknown.map(lvsFieldName).join(', ')}, a '
+      'field of a type the server does not know, which it cannot send back: '
+      'an edit would empty it. Change this note in Smartschool itself.',
+    );
+  }
+  final withoutFiles = [
+    for (final field in template.fields)
+      if (field.isMandatory &&
+          field.type == LvsNoteFieldType.attachment &&
+          (held[field.paramId]?.attachments.isEmpty ?? true))
+        field,
+  ];
+  if (withoutFiles.isNotEmpty) {
+    throw ToolError(
+      '$category has mandatory attachment fields that hold no file in this '
+      'note, and edit_lvs_note adds no files: '
+      '${withoutFiles.map(lvsFieldName).join(', ')}. Change this note in '
+      'Smartschool itself.',
+    );
+  }
+  final missing = [
+    for (final field in template.fields)
+      if (field.isMandatory &&
+          switch (field.type) {
+            LvsNoteFieldType.heading ||
+            LvsNoteFieldType.attachment ||
+            LvsNoteFieldType.unknown => false,
+            _ => true,
+          } &&
+          !(values.values.containsKey(field.paramId)
+              ? values.filled.contains(field.paramId)
+              : _holdsValue(held[field.paramId])))
+        field,
+  ];
+  if (missing.isNotEmpty) throw _missingMandatory(missing, category);
+}
+
+/// Whether [field], a field of a note as the LVS answered it, holds a value
+/// an edit keeps: a text or rich text that is not blank (or a picture), an
+/// option, a check box, a day. `false` for a field the note does not have.
+bool _holdsValue(LvsNoteField? field) => switch (field?.type) {
+  null => false,
+  LvsNoteFieldType.text => field!.rawValue.trim().isNotEmpty,
+  LvsNoteFieldType.richText =>
+    field!.value.trim().isNotEmpty ||
+        (field.html ?? field.rawValue).toLowerCase().contains('<img'),
+  LvsNoteFieldType.radio ||
+  LvsNoteFieldType.select ||
+  LvsNoteFieldType.checkbox => field!.optionIds.isNotEmpty,
+  LvsNoteFieldType.date =>
+    field!.date != null || field.rawValue.trim().isNotEmpty,
+  _ => true,
+};
+
+/// The [ToolError] for the mandatory fields of [category] that [missing]
+/// lists, which hold no value: it names them by their label and param_id.
+ToolError _missingMandatory(List<LvsTemplateField> missing, String category) {
   final one = missing.length == 1;
-  throw ToolError(
+  return ToolError(
     '$category needs a value in ${one ? 'its mandatory field' : 'its '
               'mandatory fields'} ${missing.map(lvsFieldName).join(', ')}: '
     'ask the user for ${one ? 'it' : 'them'}.',
@@ -692,20 +822,44 @@ DateTime? lvsParseDay(String text) {
 }
 
 /// The day argument [name] of [arguments], `YYYY-MM-DD` ([lvsParseDay]);
-/// `null` when it is absent or empty.
+/// `null` when it is absent or empty, which means [absent] (`today`, or
+/// `the note's day` for an edit).
 ///
 /// Throws a [ToolError] for anything else, before anything is sent.
-DateTime? lvsDayArgument(Map<String, Object?> arguments, String name) {
+DateTime? lvsDayArgument(
+  Map<String, Object?> arguments,
+  String name, {
+  String absent = 'today',
+}) {
   final value = arguments[name];
   if (value == null || (value is String && value.trim().isEmpty)) return null;
   final day = value is String ? lvsParseDay(value) : null;
   if (day == null || day.year < 1971) {
     throw ToolError(
       '$name must be a day like 2030-10-01; the value given is not one. '
-      'Leave it out for today.',
+      'Leave it out for $absent.',
     );
   }
   return day;
+}
+
+/// Noon of the calendar day [day] (its year, month and day) in Belgian
+/// time, the LVS's, in UTC: the moment `edit_lvs_note` dates a note on a
+/// day (#247), as the library's `addNote` sends a day.
+///
+/// The library's `editNote` takes the note's exact moment, and the
+/// library's noon of a day in Belgian time is its own
+/// (yvanvds/dartschool#273; #253 tracks this function's removal). So the
+/// offset is read from the library's Belgian day of a moment ([lvsDayOf]):
+/// 22:00 UTC is 23:00 of the same day in winter time (UTC+1), and midnight
+/// of the next day in summer time (UTC+2). Daylight saving time changes at
+/// 01:00 UTC, so 22:00 UTC and noon of a day have the same offset.
+DateTime lvsNoonOfDay(DateTime day) {
+  final (year, month, dayOfMonth) = (day.year, day.month, day.day);
+  final calendarDay = lvsDayOf(DateTime.utc(year, month, dayOfMonth, 10));
+  final summer =
+      lvsDayOf(DateTime.utc(year, month, dayOfMonth, 22)) != calendarDay;
+  return DateTime.utc(year, month, dayOfMonth, summer ? 10 : 11);
 }
 
 /// A write to the LVS went out, but the LVS did not confirm it: it may or
@@ -714,9 +868,9 @@ final class LvsWriteNotConfirmed implements Exception {
   const LvsWriteNotConfirmed();
 }
 
-/// Runs [write], one write of the library to the LVS ([LvsService.addNote];
-/// the edit and delete of #247 and #248), for the tool [tool], and turns its
-/// failures into what the tool reports.
+/// Runs [write], one write of the library to the LVS ([LvsService.addNote],
+/// [LvsService.editNote]; the delete of #248), for the tool [tool], and
+/// turns its failures into what the tool reports.
 ///
 /// Runs inside [withLvs], so inside [SmartschoolSession.run], which runs
 /// its action once more when Smartschool refuses the session. That cannot
@@ -728,9 +882,10 @@ final class LvsWriteNotConfirmed implements Exception {
 /// What tells that nothing was written becomes a [ToolError] that says why:
 /// the library's refusals before it sends anything (no write right, a
 /// category the LVS does not list, a value that does not fit the template,
-/// a request that is not one of its writes) and a refusal of the LVS. Other
-/// login problems pass on: the client logs in before a request, so before
-/// the write.
+/// a request that is not one of its writes, a note someone else is editing,
+/// an upload directory Smartschool did not give) and a refusal of the LVS.
+/// Other login problems pass on: the client logs in before a request, so
+/// before the write.
 ///
 /// Anything else may have come after the write went out: an answer the
 /// library cannot read or that does not confirm the write (a plain
@@ -768,6 +923,27 @@ Future<T> lvsWriteOnce<T>(
     throw const ToolError(
       'The LVS no longer lists this note category. read_lvs_note_template '
       'lists the categories the account may write in.',
+    );
+  } on SmartschoolLvsNoteLockedError catch (error) {
+    // editNote (#247), before the edit. The LVS's dialog names the other
+    // user: neither the result nor the log quotes the error's message.
+    log('$tool: ${lvsLogDescription(error)}');
+    throw ToolError(
+      'Someone else is editing this note in Smartschool right now (its edit '
+      'lock): the change was not sent. Tell the user. Only when the user '
+      'then explicitly asks to go ahead anyway, call $tool again with force '
+      "true: it takes the lock over, and the colleague's open edit can later "
+      'save over this change.',
+    );
+  } on SmartschoolAttachmentUploadError catch (error) {
+    // editNote asks a new upload directory for each attachment field of
+    // the note, before the edit lock and the write (#247).
+    log('$tool: ${lvsLogDescription(error)}');
+    throw const ToolError(
+      "Smartschool's upload step failed before the write (it gave no upload "
+      'directory for an attachment field, or did not take a file), so '
+      'nothing was sent. Try again in a moment; the server log names the '
+      'type of the error.',
     );
   } on SmartschoolLvsAccessDeniedError catch (error) {
     log('$tool: ${lvsLogDescription(error)}');

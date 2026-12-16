@@ -328,13 +328,28 @@ const lvsFixtureKinds = <LvsFixtureKind>[
     about:
         'Answers of the XML dispatcher to the save of a new note '
         '(yvanvds/dartschool#258, #260, #246): lvs_pupils/savePupilNotes with '
-        'refreshPupilNotes 0, action showStartPage.',
+        'refreshPupilNotes 0, action showStartPage; and to the edit of a note '
+        '(yvanvds/dartschool#261, #247): lvs_pupils/editPupilNotes, action '
+        'renderPupilNotes, the notes of the category, as in `notes`.',
     // As in `notes`, and as the library's guard has them: `studierichting`
-    // describes a class, `title` is a note's title, `fileName` the name of
-    // an attachment. A pupilnote's `userName` and `groupName` are common.
+    // and `classDesc` describe a class, `title` is a note's title and a
+    // field's label, `keyword` a teacher's keyword on the pupil, `fileName`
+    // the name of an attachment. A pupilnote's `userName` and `groupName`
+    // are common.
     nameFields: {'studierichting', 'classDesc'},
-    textFields: {'title', 'fileName'},
+    textFields: {'title', 'keyword', 'fileName'},
     extraFields: dispatcherNoteFields,
+  ),
+  LvsFixtureKind(
+    folder: 'editlock',
+    about:
+        "Answers of the check of a note's edit lock before an edit "
+        '(yvanvds/dartschool#261, #247): POST /?module=LVS&file='
+        'jqDispatcher_item&function=checkItemEditor with itemID, JSON as '
+        'text: editorExists 0, or 1 with the texts of the dialog.',
+    // The texts of the web client's dialog name the other user, in a
+    // sentence: free text, which says "test".
+    textFields: {'editorFoundMsg1', 'editorFoundMsg2'},
   ),
   LvsFixtureKind(
     folder: 'templates',

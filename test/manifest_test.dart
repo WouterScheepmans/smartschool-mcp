@@ -293,10 +293,17 @@ void main() {
         "Claude schrijft alleen wat jij dicteert of goedkeurt, en pas nadat "
             "jij ja zei: wat erin staat, lezen je collega's.",
       ),
+      // Changing a note (#247): one the user may edit, shown as it is and
+      // as it will be first.
       (
         'Leerlingvolgsysteem: notities schrijven',
-        'Een notitie aanpassen of verwijderen en bijlagen toevoegen doe je '
-            'zelf in Smartschool.',
+        'Een notitie aanpassen kan ook, als Smartschool je ze laat bewerken: '
+            'Claude toont ze eerst zoals ze is en zoals ze wordt.',
+      ),
+      (
+        'Leerlingvolgsysteem: notities schrijven',
+        'Een notitie verwijderen en bijlagen toevoegen doe je zelf in '
+            'Smartschool.',
       ),
       (
         'Leerlingvolgsysteem',
@@ -391,7 +398,7 @@ void main() {
       documented.addAll(headings);
     }
 
-    expect(documented, hasLength(104));
+    expect(documented, hasLength(105));
     expect([
       for (final tool in manifest['tools'] as List) (tool as Map)['name'],
     ], documented);

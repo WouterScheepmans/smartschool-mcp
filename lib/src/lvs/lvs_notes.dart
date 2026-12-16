@@ -282,11 +282,13 @@ String _categoryScope(LvsCategory category) {
 }
 
 /// One note as `read_lvs_notes` shows it: a line with its day (Belgian
-/// time), category, title and author, marked new or confidential, then a
-/// line per field that holds something, `label: value`, indented.
+/// time), its note_id, category, title and author, marked new or
+/// confidential, and whether the account may edit or delete it (#247:
+/// [LvsNote.canEdit], [LvsNote.canDelete], the note's rights in the LVS);
+/// then a line per field that holds something, `label: value`, indented.
 ///
 /// ```text
-/// - 2030-10-01 | Testcategorie (category_id 900401) | Testnotitie. | by Peeters Piet | new
+/// - 2030-10-01 | note_id 900301 | Testcategorie (category_id 900401) | Testnotitie. | by Peeters Piet | new | may edit, not delete
 ///   Testveld tekst: Testtekst.
 /// ```
 String formatLvsNote(LvsNote note) {
@@ -294,11 +296,13 @@ String formatLvsNote(LvsNote note) {
   final author = _oneLine(note.author);
   final head = [
     lvsDayOf(note.date),
+    'note_id ${note.id}',
     _noteCategory(note),
     title.isEmpty ? '(no title)' : title,
     if (author.isNotEmpty) 'by $author',
     if (note.isNew) 'new',
     if (note.isConfidential) 'vertrouwelijk (confidential)',
+    lvsNoteRights(note),
   ].join(' | ');
   final filled = note.fields.any(
     (field) => field.type != LvsNoteFieldType.heading && field.hasValue,
@@ -309,6 +313,16 @@ String formatLvsNote(LvsNote note) {
     if (!filled) '  (no field filled in)',
   ].join('\n');
 }
+
+/// Whether the account may edit and delete [note], as the LVS's rights for
+/// the note say ([LvsNote.canEdit], [LvsNote.canDelete]: as Smartschool
+/// shows its edit and delete buttons), such as `may edit, not delete`.
+String lvsNoteRights(LvsNote note) => switch ((note.canEdit, note.canDelete)) {
+  (true, true) => 'may edit and delete',
+  (true, false) => 'may edit, not delete',
+  (false, true) => 'may delete, not edit',
+  (false, false) => 'may not edit or delete',
+};
 
 /// The category of [note]: its name with its id, or the id alone when the
 /// LVS names none (an older shape of the "all items" view).

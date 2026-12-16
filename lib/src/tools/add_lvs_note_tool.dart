@@ -55,32 +55,11 @@ ServerTool addLvsNoteTool(
           description: 'The title of the note, as the user approved it.',
           minLength: 1,
         ),
-        'fields': Schema.list(
+        'fields': lvsFieldsSchema(
           description:
               'The values of the fields of the category, each once, by the '
               'param_id read_lvs_note_template gives. A heading takes no '
               'value. Default: none, every field stays empty.',
-          items: Schema.object(
-            properties: {
-              'param_id': Schema.int(
-                description: 'The param_id of the field.',
-                minimum: 1,
-              ),
-              'value': Schema.combined(
-                description:
-                    'A text (plain for a text field, Markdown for a rich '
-                    'text field); an option_id for a choice of one (radio '
-                    'buttons, a drop-down list); a list of option_ids for '
-                    'check boxes; a day like 2030-10-01 for a date field.',
-                anyOf: [
-                  Schema.string(),
-                  Schema.int(minimum: 1),
-                  Schema.list(items: Schema.int(minimum: 1)),
-                ],
-              ),
-            },
-            required: ['param_id', 'value'],
-          ),
         ),
         'day': Schema.string(
           description:

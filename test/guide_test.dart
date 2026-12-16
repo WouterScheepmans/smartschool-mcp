@@ -706,10 +706,15 @@ void main() {
           for (final tool in manifest['tools'] as List)
             if (((tool as Map)['name'] as String).contains('lvs')) tool['name'],
         ],
-        [...tools.keys, 'read_lvs_note_template', 'add_lvs_note'],
+        [
+          ...tools.keys,
+          'read_lvs_note_template',
+          'add_lvs_note',
+          'edit_lvs_note',
+        ],
         reason:
             'no LVS tool but the ones that read, and those that write a '
-            'note behind a switch of their own (#246)',
+            'note behind a switch of their own (#246, #247)',
       );
       expect(
         section,
@@ -1052,7 +1057,11 @@ void main() {
         'the privacy section first', () {
       expect(optIn.setting, Setting.lvsWrite);
       expect(optIn.requires?.setting, Setting.lvs);
-      expect(tools.keys, ['read_lvs_note_template', 'add_lvs_note']);
+      expect(tools.keys, [
+        'read_lvs_note_template',
+        'add_lvs_note',
+        'edit_lvs_note',
+      ]);
       expect(_gitHubAnchor(Setting.lvsWrite.formTitle), anchor.substring(1));
       expect(
         text.substring(0, text.indexOf('## Inhoud')),
@@ -1115,10 +1124,48 @@ void main() {
           ),
           contains('dan schrijft het ze niet nog eens'),
           contains(
-            'Wat Claude nog niet kan: een notitie aanpassen of verwijderen, '
-            'bijlagen toevoegen, een notitie voor meer leerlingen tegelijk, en '
-            'een notitie aan iemand toewijzen.',
+            'Wat Claude nog niet kan: een notitie verwijderen, bijlagen '
+            'toevoegen of aanpassen, een notitie voor meer leerlingen '
+            'tegelijk, en een notitie aan iemand toewijzen.',
           ),
+        ),
+      );
+      // Changing a note (#247): shown as it is and as it will be, after the
+      // user's yes; a note a colleague is editing only when the user then
+      // insists.
+      final edit = tools['edit_lvs_note']!;
+      expect(edit.toolAnnotations?.destructiveHint, isTrue);
+      expect(
+        edit.description,
+        allOf(
+          contains('show the user the note as it is now and as it will be'),
+          contains('explicitly said yes to that change'),
+          contains('explicitly asks to go ahead anyway'),
+        ),
+      );
+      expect(
+        section,
+        allOf(
+          contains('**Pas als jij ja zegt, past Claude de notitie aan.**'),
+          contains(
+            'Daarna toont het de notitie zoals ze is en zoals ze wordt: de '
+            'leerling, de categorie, de titel, elk veld dat verandert met wat '
+            'er nu in staat en wat erin komt, de dag en of ze vertrouwelijk '
+            'is.',
+          ),
+          contains(
+            'Bewerkt een collega de notitie net in Smartschool, dan past '
+            'Claude ze niet aan en zegt het je dat. Alleen als jij dan '
+            'uitdrukkelijk zegt dat het toch moet, neemt Claude de notitie '
+            'over',
+          ),
+        ),
+      );
+      expect(
+        chatGptSection,
+        contains(
+          'ChatGPT toont eerst de notitie zoals ze is en zoals ze wordt, en '
+          'past ze pas aan nadat jij ja zei.',
         ),
       );
       for (final (part, assistant, writeSwitch) in [
