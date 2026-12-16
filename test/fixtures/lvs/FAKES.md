@@ -77,6 +77,9 @@ school), it goes here too.
 - `Testschooljaar` — a heading of the menu of periods of the support plans (#163)
 - `Testcode 2` — a second absence code of a pupil's absences (#164)
 - `Testvak 2` — a second course of a pupil's results, a part of `Testvak` (smartschool-mcp#155)
+- `Testveld` — a field of a note category's template, its label (yvanvds/dartschool#259, smartschool-mcp#246)
+- `Testoptie` — an option of a field of a template (yvanvds/dartschool#259, smartschool-mcp#246)
+- `Testoptie 2` — a second option of a field of a template (yvanvds/dartschool#259, smartschool-mcp#246)
 
 ## The rest, in short
 

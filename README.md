@@ -41,7 +41,7 @@ offered only when the switch is on; every switch is off by default (see
 | [Gradebook (Puntenboek)](docs/tools/gradebook.md) | Your gradebooks in Skore: evaluations, grades, feedback, report comments, project ratings | | 12 |
 | [Skore administration](docs/tools/skore.md) | Teachers per course and shared gradebooks, for Skore administrators | "Skore-beheer" (`SMARTSCHOOL_SKORE`) | 8 |
 | [Presences](docs/tools/presences.md) | Half-day presences of classes: late and present | "Aanwezigheden" (`SMARTSCHOOL_PRESENCE`) | 4 |
-| [Pupil tracking system (LVS)](docs/tools/lvs.md) | A pupil's file: notes, results, support plan, absences; read only | "Leerlingvolgsysteem" (`SMARTSCHOOL_LVS`) | 6 |
+| [Pupil tracking system (LVS)](docs/tools/lvs.md) | A pupil's file: notes, results, support plan, absences; and, with a switch of its own, writing a note | "Leerlingvolgsysteem" (`SMARTSCHOOL_LVS`); to write, "Leerlingvolgsysteem: notities schrijven" (`SMARTSCHOOL_LVS_WRITE`) too | 8 |
 
 ## Changes and approval
 

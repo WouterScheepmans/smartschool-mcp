@@ -12,7 +12,10 @@ import 'tools/server_tool.dart';
 ///   sensitive enough that the user (and their school) must choose to let
 ///   an AI assistant read it: the tools of the pupil tracking system behind
 ///   "Leerlingvolgsysteem" (`lvsOptIn` in `lvs/lvs_opt_in.dart`), which
-///   says so in its [caution].
+///   says so in its [caution]; and the tools that write a note in a pupil's
+///   file, behind "Leerlingvolgsysteem: notities schrijven"
+///   (`lvsWriteOptIn`, #246), offered only with "Leerlingvolgsysteem" on
+///   too ([requires]).
 ///
 /// The server offers [tools] only when the switch is on ([offered]), so an
 /// account without the rights never sees tools it cannot use, no one gets
@@ -31,6 +34,7 @@ final class OptInTools {
     required this.tools,
     required this.checkAccess,
     this.caution,
+    this.requires,
   });
 
   /// The switch.
@@ -62,8 +66,18 @@ final class OptInTools {
   /// switch for extra rights.
   final String? caution;
 
-  /// The tools the server offers: [tools] when the switch is on, else none.
-  List<ServerTool> get offered => state.isOn ? tools : const [];
+  /// The group whose switch must be on too for these tools to be offered,
+  /// such as "Leerlingvolgsysteem" for the tools that write a note in a
+  /// pupil's file (#246): they write in the files its tools read, and need
+  /// them to find a pupil. Null for a group that stands alone.
+  final OptInTools? requires;
+
+  /// Whether the tools are offered: the switch is on, and so is the switch
+  /// of [requires], when there is one.
+  bool get isOffered => state.isOn && (requires?.state.isOn ?? true);
+
+  /// The tools the server offers: [tools] when [isOffered], else none.
+  List<ServerTool> get offered => isOffered ? tools : const [];
 }
 
 /// What [OptInTools.checkAccess] found.

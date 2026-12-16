@@ -37,6 +37,9 @@ const settingHints = {
       'niet verplicht: true voor Aanwezigheden, met de rechten ervoor',
   Setting.lvs:
       'niet verplicht: true voor het leerlingvolgsysteem, als je school dat wil',
+  Setting.lvsWrite:
+      'niet verplicht: true om notities te schrijven in het leerlingvolgsysteem '
+      '(met Leerlingvolgsysteem aan), als je school dat wil',
 };
 
 /// The folder the installer puts the server in:

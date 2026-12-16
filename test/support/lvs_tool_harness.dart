@@ -18,14 +18,23 @@ import 'mcp.dart';
 /// LVS tool (#154 and on): the calls, the requests the fake LVS got, the
 /// log of a call, and the cache folder.
 final class LvsToolHarness {
-  LvsToolHarness._(this.server, this.cache, this.session, this._now);
+  LvsToolHarness._(
+    this.server,
+    this.cache,
+    this.session,
+    this._now,
+    this._writes,
+  );
 
   /// Connects the LVS tools, with the switch on and [now] as today (for the
   /// tools' default school year), for the account with the Smartschool user
   /// id [userId] ([FakeSmartschool.userId]); closed at the end of the test.
+  /// With [writes], also the tools that write a note (#246), with
+  /// "Leerlingvolgsysteem: notities schrijven" on too.
   static Future<LvsToolHarness> start({
     DateTime Function() now = DateTime.now,
     int userId = fakeUserId,
+    bool writes = false,
   }) async {
     final server = FakeSmartschool(userId: userId);
     final cache = await tempCache();
@@ -34,7 +43,7 @@ final class LvsToolHarness {
       createClient: fakeClientFactory(server, cache),
     );
     addTearDown(session.close);
-    final harness = LvsToolHarness._(server, cache, session, now);
+    final harness = LvsToolHarness._(server, cache, session, now, writes);
     final (connection, _) = await connect(tools: harness._tools());
     harness._connection = connection;
     return harness;
@@ -50,13 +59,20 @@ final class LvsToolHarness {
   final SmartschoolSession session;
 
   final DateTime Function() _now;
+  final bool _writes;
   late final ServerConnection _connection;
 
   /// The fake LVS.
   FakeLvs get lvs => server.lvs;
 
-  List<ServerTool> _tools() =>
-      lvsOptIn(session, SwitchState.on, now: _now).offered;
+  List<ServerTool> _tools() {
+    final lvs = lvsOptIn(session, SwitchState.on, now: _now);
+    return [
+      ...lvs.offered,
+      if (_writes)
+        ...lvsWriteOptIn(session, SwitchState.on, lvs: lvs, now: _now).offered,
+    ];
+  }
 
   /// The tools as the server lists them, by name, in its order.
   Future<Map<String, Tool>> listTools() async => {

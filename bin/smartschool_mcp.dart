@@ -147,10 +147,14 @@ Future<void> _serve(ServerOptions options) async {
       // switch that is read once, now: the server offers them only when it
       // is on.
       final switches = Switches.read(source);
+      final lvs = lvsOptIn(session, switches[Setting.lvs]);
       final optIns = [
         skoreOptIn(session, switches[Setting.skore]),
         presenceOptIn(session, switches[Setting.presence]),
-        lvsOptIn(session, switches[Setting.lvs]),
+        lvs,
+        // Writing a note in a pupil's file (#246): offered only with
+        // "Leerlingvolgsysteem" on too.
+        lvsWriteOptIn(session, switches[Setting.lvsWrite], lvs: lvs),
       ];
       final server = SmartschoolServer(
         stdioChannel(input: stdin, output: stdout),
@@ -267,9 +271,11 @@ Future<void> _serve(ServerOptions options) async {
       log('version $packageVersion serving MCP on stdio');
       log('Smartschool settings: ${source.logDescription}');
       for (final optIn in optIns) {
+        final required = optIn.requires?.setting.formTitle;
         log(
           '${optIn.setting.formTitle}: ${optIn.state.name}'
-          '${optIn.state.isOn ? ', ${optIn.tools.length} tools offered' : ''}',
+          '${optIn.isOffered ? ', ${optIn.tools.length} tools offered' : ''}'
+          '${optIn.state.isOn && !optIn.isOffered ? ', no tools offered, as $required is off' : ''}',
         );
       }
       log(

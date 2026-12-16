@@ -29,7 +29,9 @@ void main() {
   /// With [skore], the Skore tools are an opt-in group whose switch,
   /// "Skore-beheer", is set to it; with [presence], likewise the presence
   /// tools and "Aanwezigheden"; with [lvs], the LVS tools and
-  /// "Leerlingvolgsysteem".
+  /// "Leerlingvolgsysteem"; with [lvsWrite], the tools that write a note in
+  /// the LVS and "Leerlingvolgsysteem: notities schrijven", which need
+  /// "Leerlingvolgsysteem" ([lvs], off when not given) on too.
   Future<(CallToolResult, String)> status({
     CredentialSource? source,
     DownloadFolder? Function()? downloads,
@@ -38,12 +40,14 @@ void main() {
     SwitchState? skore,
     SwitchState? presence,
     SwitchState? lvs,
+    SwitchState? lvsWrite,
   }) async {
     final session = SmartschoolSession(
       source ?? fakeExtensionSettings(),
       createClient: fakeClientFactory(server, await tempCache()),
     );
     addTearDown(session.close);
+    final lvsGroup = lvsOptIn(session, lvs ?? SwitchState.off);
     final (connection, _) = await connect(
       tools: [
         statusTool(
@@ -53,7 +57,9 @@ void main() {
           optIns: [
             if (skore != null) skoreOptIn(session, skore),
             if (presence != null) presenceOptIn(session, presence),
-            if (lvs != null) lvsOptIn(session, lvs),
+            if (lvs != null) lvsGroup,
+            if (lvsWrite != null)
+              lvsWriteOptIn(session, lvsWrite, lvs: lvsGroup),
           ],
         ),
       ],
@@ -984,6 +990,180 @@ void main() {
         ),
       );
       expect(server.requests, isEmpty);
+    });
+  });
+
+  group('with the opt-in switch "Leerlingvolgsysteem: notities schrijven" '
+      '(#246)', () {
+    const rights =
+        "the right to write notes in the note categories of Smartschool's "
+        'pupil tracking system (LVS) for pupils of their classes, as many '
+        'teachers have';
+    const where =
+        'in the Smartschool extension settings in Claude Desktop (Settings '
+        '→ Extensions), then restart Claude Desktop';
+    const writeSwitch =
+        '"Leerlingvolgsysteem: notities schrijven" (SMARTSCHOOL_LVS_WRITE)';
+    const caution =
+        "Its tools write notes in pupils' files in the LVS, where colleagues "
+        'read them: turn it on only when the user, and their school, choose '
+        'to let the assistant write there. A note is written only after '
+        "the user's explicit yes to it. See the privacy section of the "
+        'guide: https://github.com/yvanvds/smartschool-mcp/blob/main/docs/'
+        'installatie.md#8-veiligheid-en-privacy';
+
+    test(
+      'off: says so after "Leerlingvolgsysteem", how to turn it on, '
+      'with "Leerlingvolgsysteem" on too, and that what is written lands '
+      "in the pupil's file; the LVS is asked only for its own switch",
+      () async {
+        final (result, text) = await status(
+          lvs: SwitchState.on,
+          lvsWrite: SwitchState.off,
+        );
+
+        expect(result.isError, isNot(true));
+        expect(
+          text,
+          contains(
+            '\nLeerlingvolgsysteem: on; access: yes (the LVS answers its '
+            'class tree)\n'
+            'Leerlingvolgsysteem: notities schrijven: off: its tools are not '
+            'offered. For an account with $rights: turn on $writeSwitch, with '
+            '"Leerlingvolgsysteem" (SMARTSCHOOL_LVS) on too, $where. '
+            '$caution\n'
+            'Server version: ',
+          ),
+        );
+        expect(server.lvs.reads, [FakeLvsRead.tree]);
+      },
+    );
+
+    test('set to something that is neither true nor false: off', () async {
+      final (_, text) = await status(lvsWrite: SwitchState.unclear);
+
+      expect(
+        text,
+        contains(
+          '\nLeerlingvolgsysteem: notities schrijven: off, as $writeSwitch '
+          'is set to neither true nor false: its tools are not offered. For '
+          'an account with $rights: set it to true, with '
+          '"Leerlingvolgsysteem" (SMARTSCHOOL_LVS) on too, $where. '
+          '$caution\n',
+        ),
+      );
+      expect(server.lvs.requests, isEmpty);
+    });
+
+    test('on, but "Leerlingvolgsysteem" off: its tools are not offered, '
+        'and what to do; the LVS not asked', () async {
+      final (result, text) = await status(
+        lvs: SwitchState.off,
+        lvsWrite: SwitchState.on,
+      );
+
+      expect(result.isError, isNot(true));
+      expect(
+        text,
+        contains(
+          '\nLeerlingvolgsysteem: notities schrijven: on, but its tools are '
+          'not offered, as "Leerlingvolgsysteem" (SMARTSCHOOL_LVS) is off: '
+          'they work with its tools. Turn it on too $where, or turn off '
+          '$writeSwitch.\n',
+        ),
+      );
+      expect(server.lvs.requests, isEmpty);
+    });
+
+    test('on, with "Leerlingvolgsysteem": access, checked with the note '
+        'categories and their write rights, which hold no pupil; counts '
+        'only', () async {
+      final (result, text) = await status(
+        lvs: SwitchState.on,
+        lvsWrite: SwitchState.on,
+      );
+
+      expect(result.isError, isNot(true));
+      expect(
+        text,
+        contains(
+          '\nLeerlingvolgsysteem: notities schrijven: on; access: yes (the '
+          'account may write notes in 3 note categories, for pupils of 2 '
+          'classes)\n',
+        ),
+      );
+      expect(server.lvs.reads, [FakeLvsRead.tree, FakeLvsRead.categoryRights]);
+      expect(text, isNot(contains('Testcategorie')));
+      expect(text, isNot(contains('Testsectie')));
+    });
+
+    test('on, while the LVS lists no category the account may write in: '
+        'no access, with what to do', () async {
+      server.lvs.categoryRights = 'categories/read_only.json';
+
+      final (_, text) = await status(
+        lvs: SwitchState.on,
+        lvsWrite: SwitchState.on,
+      );
+
+      expect(
+        text,
+        contains(
+          '\nLeerlingvolgsysteem: notities schrijven: on; access: NO. The '
+          'LVS lists no note category this account may write in, for any '
+          'class: add_lvs_note would refuse every note. If the account '
+          "should write notes, ask the school's Smartschool administrator "
+          'for the right; else turn off $writeSwitch $where.\n',
+        ),
+      );
+    });
+
+    test('on, its categories refused by the LVS: no access, without '
+        'quoting the page', () async {
+      server.lvs
+        ..refusal = FakeLvsRefusal.forbidden
+        ..refusedReads = {FakeLvsRead.categoryRights};
+
+      final (_, text) = await status(
+        lvs: SwitchState.on,
+        lvsWrite: SwitchState.on,
+      );
+
+      expect(
+        text,
+        contains(
+          '\nLeerlingvolgsysteem: notities schrijven: on; access: NO. The '
+          'LVS refused its note categories to this account, as for an '
+          "account without access to Smartschool's pupil tracking system "
+          '(leerlingvolgsysteem, LVS), as most teachers have. If so, ask '
+          "the school's Smartschool administrator for access to the LVS, "
+          'or turn off "Leerlingvolgsysteem" (SMARTSCHOOL_LVS) $where.\n',
+        ),
+      );
+      expect(text, isNot(contains(fakeLvsNoAccessName)));
+      expectNoSecretsOrTraces(text);
+    });
+
+    test('on, answered with something the server cannot read: access '
+        'could not be checked', () async {
+      server.lvs
+        ..refusal = FakeLvsRefusal.serverError
+        ..refusedReads = {FakeLvsRead.categoryRights};
+
+      final (_, text) = await status(
+        lvs: SwitchState.on,
+        lvsWrite: SwitchState.on,
+      );
+
+      expect(
+        text,
+        contains(
+          '\nLeerlingvolgsysteem: notities schrijven: on; access could not '
+          "be checked: Smartschool's pupil tracking system (LVS) answered "
+          'with something the server could not read (HTTP 500).',
+        ),
+      );
+      expect(text, isNot(contains('Oeps')));
     });
   });
 

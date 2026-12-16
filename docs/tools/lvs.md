@@ -9,11 +9,15 @@ read the LVS, so the switch is not about rights: the LVS holds the most
 sensitive data about pupils (care, behaviour, educational needs, sometimes
 health), and you and your school must choose to let an AI assistant read it.
 
-Every LVS tool only reads, one pupil per call. Nothing is kept on this PC
-and nothing of a pupil goes into the server's log. Claude is told to use the
-tools only when you ask about a particular pupil, and not to copy what they
-return into files, artifacts, messages or other tools unless you ask. See
-[Privacy](#privacy) for how.
+These LVS tools only read, one pupil per call. Writing a note in a pupil's
+file is a choice of its own: a second switch, "Leerlingvolgsysteem: notities
+schrijven" (`SMARTSCHOOL_LVS_WRITE`), off by default and offered only with
+"Leerlingvolgsysteem" on too, offers `read_lvs_note_template` and
+`add_lvs_note`. Nothing is kept on this PC and nothing of a pupil goes into
+the server's log. Claude is told to use the tools only when you ask about a
+particular pupil, and not to copy what they return into files, artifacts,
+messages or other tools unless you ask; and to write only what you dictated
+or approved, after your explicit yes. See [Privacy](#privacy) for how.
 
 | Tool | What it does | Changes Smartschool? |
 | --- | --- | --- |
@@ -23,6 +27,8 @@ return into files, artifacts, messages or other tools unless you ask. See
 | [`read_lvs_results`](#read_lvs_results) | Reads a pupil's results in every course | No |
 | [`read_lvs_support_plan`](#read_lvs_support_plan) | Reads a pupil's support plan | No |
 | [`read_lvs_absences`](#read_lvs_absences) | Reads a pupil's absences | No |
+| [`read_lvs_note_template`](#read_lvs_note_template) | Reads the note categories you may write in, or a category's fields | No |
+| [`add_lvs_note`](#add_lvs_note) | Writes a note in a pupil's file | Yes (asks first) |
 
 ## Tools
 
@@ -77,14 +83,38 @@ total per code, and the totals of the other school years. A motivation can
 hold health information: by default the answer only counts them, and shows
 them only when you ask why the pupil was absent.
 
+### `read_lvs_note_template`
+
+With "Leerlingvolgsysteem: notities schrijven" on too. Without a category:
+the note categories in which you may write a note for a pupil of a class,
+each with its `category_id` and its path. With one: whether you may write in
+it for a pupil of that class, and its fields in the order of Smartschool's
+own form, each with its `param_id`, what it takes (a text, a rich text, one
+option or several with their `option_id`, a day), whether it is mandatory,
+what the form starts with and its help. It reads no pupil.
+
+### `add_lvs_note`
+
+With "Leerlingvolgsysteem: notities schrijven" on too. Writes a new note in
+one pupil's file, in a category you may write in for the pupil's class: a
+title, and the category's fields by `param_id` (a rich text in Markdown), on
+a day (today by default), confidential or not (not by default). Claude shows
+you the pupil, the category, the title, every field, the day and whether it
+is confidential first, and writes only after your explicit yes; the answer
+gives the note's `note_id` and repeats no text. Not yet: attachments, a note
+for several pupils, assignees, and changing or deleting a note.
+
 ## How it works
 
 The tools of the pupil tracking system (LVS, "leerlingvolgsysteem",
 `/?module=LVS`) are offered only when the switch "Leerlingvolgsysteem" is on
 (see [Opt-in tools](../development.md#opt-in-tools)). The tools use the
 library's `LvsService` (yvanvds/dartschool#160 to #164), which sends only
-its reads, by an allowlist; all of them only read. The rules for LVS data in
-this repository are in
+its reads, by an allowlist; all of them only read. The tools that write a
+note (#246) are offered only when "Leerlingvolgsysteem: notities schrijven"
+is on too (`OptInTools.requires`), and use its writes of one note of one
+pupil, by an allowlist of their own (yvanvds/dartschool#258 to #260). The
+rules for LVS data in this repository are in
 [Pupil tracking system (LVS) data](../development.md#pupil-tracking-system-lvs-data).
 
 ### How `search_lvs_pupils` works
@@ -303,6 +333,65 @@ to the absences" in a sentence, without reading the file. The absences are
 read and written in `lib/src/lvs/lvs_absences.dart`. As the library's read
 after a 500, the file is read here without today's attendance.
 
+### How `read_lvs_note_template` works
+
+It reads the school's note categories with the account's write rights
+(`getCategoryRights`, one read that holds no pupil) and, with `category`, the
+category's template (`getNoteTemplate`). A category is a `category_id` (also
+written `category_id 900401`) or a name (ignoring case and runs of white
+space); a deleted one is found by its id only, to say that it is deleted. A
+name several categories have is an error that lists them by path, with their
+ids and whether the account may write in them; one no category has, an error
+that lists those it may write in for the class. Without `category`, the
+categories the account may write in for a pupil of the class
+(`LvsCategoryRight.canWriteIn`: never a deleted one) in the order of the
+LVS's tree. With it: the write right for the class, then the fields as the
+template gives them: a heading by its text, an attachment field and a type
+the library does not know named as ones `add_lvs_note` cannot fill in, and
+what Smartschool's own form starts a new note with (the template's default:
+for a choice the place of the option, counted from 0, shown as the option; a
+date's `current` as today). A category without fields says so, with its
+sub-categories and whether the account may write in each.
+
+### How `add_lvs_note` works
+
+Every argument is checked before anything is sent: the ids, a title that is
+not blank, `fields` a list of `{param_id, value}` with each `param_id` once,
+and `day` a day like `2030-10-01`. Then, in the session: the pupil's file
+without today's attendance (`getPupilFile`), so that a pupil not in that
+class is an error and the answer names the pupil (the library does not check
+it); the categories with the write rights and the category's template, read
+by the server itself so that its errors name a category by its path and a
+field by its label and `param_id` (the library's name a field by its place).
+Refused there, before anything is sent: no write right for the class, a
+deleted category or one the LVS does not list, a `param_id` the category does
+not have, a value of the wrong type, an option that is not one of the
+field's, a value for a heading, an attachment field or a type the library
+does not know, and a mandatory field without a value (a mandatory attachment
+field means the note is written in Smartschool itself). No error quotes a
+value. A text or rich text that is blank is left out; a field left out is
+stored empty, also one Smartschool's own form fills in. A rich text is
+Markdown, turned into HTML as a message's body is (`markdownToHtml`).
+
+Then the library's `addNote`, which reads the rights and the template again,
+checks them as well, and sends one write. It goes out once
+(`lvsWriteOnce`): the library sends it without logging in again; when
+Smartschool refuses the session for it (`SmartschoolSessionExpiredError`,
+not handled), the session logs in and runs the action again, reads first.
+The library's refusals before the write and the LVS's refusal of it
+(`SmartschoolLvsAccessDeniedError`) say that no note was written. Anything
+after the write went out (an answer that does not confirm it, one the
+library cannot read, a lost connection) is a result that says the note may
+or may not have been written, not to call the tool again for it, and to read
+the notes of that category with `read_lvs_notes` first (its `category_id`,
+the note's school year, and `include_confidential` for a confidential note).
+The library has no type of its own for a write it sent but could not
+confirm (yvanvds/dartschool#272): the server takes any plain
+`SmartschoolLvsError`, a connection error and an unexpected error from
+`addNote` for one, which errs on the safe side (#252 tracks its removal).
+The answer gives the pupil, the `note_id`, the category and the day, and
+repeats no text.
+
 ### Privacy
 
 Privacy, for every LVS tool (`lib/src/lvs/lvs_access.dart`): read-only;
@@ -321,6 +410,16 @@ the LVS or may not see this pupil, and `smartschool_status` checks access
 with the root of the LVS's class tree, which holds no pupil: what the LVS
 answers an account without access was not captured
 (yvanvds/dartschool#168). #159 is the live check.
+
+The tools that write a note (`lib/src/lvs/lvs_note_writes.dart`) keep these
+rules, and add their own: the switch of their own, off by default, whose
+caution in `smartschool_status` says that colleagues read what is written
+(`lvsWriteCaution`); descriptions that say to write only what the user
+dictated or approved, one pupil per call, after their explicit yes
+(`lvsWritePrivacyRules`); a write that goes out once; and an answer and a
+log that hold none of the note's texts. `smartschool_status` checks the
+write right with the note categories, which hold no pupil, and says how
+many categories and classes, never their names. #250 is the live check.
 
 ### Helpers and tests
 
@@ -347,8 +446,17 @@ answer: `lvs_notes.dart` (`readLvsNotes`, `selectLvsNotes`,
 `formatLvsNotes`), `lvs_results.dart` (`readLvsResults`,
 `formatLvsResults`), `lvs_support_plan.dart` (`readLvsSupportPlan`,
 `formatLvsSupportPlan`) and `lvs_absences.dart` (`readLvsAbsences`,
-`formatLvsAbsences`). In `lvs_opt_in.dart`: the LVS tools behind their
-switch (`lvsOptIn`).
+`formatLvsAbsences`). `lvs_note_writes.dart` holds what the tools that write
+a note share, and what the edit (#247) and the delete (#248) of a note will
+take: the access check (`checkLvsWriteAccess`), the categories with their
+paths and write rights (`lvsCategoryRights`, `pickLvsWriteCategory`,
+`checkLvsWriteRight`, `lvsWritableCategories`), the template's answer
+(`formatLvsNoteTemplate`), the `fields` argument and its values by the
+template (`lvsFieldsArgument`, `lvsFieldValues`, `checkLvsMandatoryFields`),
+a day (`lvsDayArgument`), and the write that goes out once
+(`lvsWriteOnce`, `LvsWriteNotConfirmed`, `lvsWriteNotConfirmedResult`). In
+`lvs_opt_in.dart`: the LVS tools behind their switch (`lvsOptIn`), and the
+tools that write a note behind theirs (`lvsWriteOptIn`).
 
 The tests run against a fake LVS (`test/support/fake_lvs.dart`,
 `FakeSmartschool.lvs`) that answers the reads of `LvsService` with the
@@ -359,4 +467,8 @@ hand-written fixtures of `test/fixtures/lvs/`, with the fakes of
 real server and library against that fake, and gives each test the requests
 the fake LVS got, the server's log of a call
 (`test/support/log_capture.dart`) and the cache folder, to check that
-nothing of a pupil reaches either.
+nothing of a pupil reaches either; with `writes: true`, the tools that write
+a note too. The fake answers the note categories, a category's template and
+the save of a note (`FakeLvs.savedNotes`), confirmed or not
+(`confirmsSaves`), or failing after it got it (`saveFailure`), with the
+fixtures of `categories/`, `templates/` and `notewrites/`.

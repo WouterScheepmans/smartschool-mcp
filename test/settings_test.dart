@@ -361,7 +361,8 @@ void main() {
         '"SMARTSCHOOL_WACHTWOORD" is set, but that is not the name of a '
         'setting: the names are SMARTSCHOOL_MAIN_URL, SMARTSCHOOL_USERNAME, '
         'SMARTSCHOOL_PASSWORD, SMARTSCHOOL_MFA, SMARTSCHOOL_DOWNLOAD_DIR, '
-        'SMARTSCHOOL_SKORE, SMARTSCHOOL_PRESENCE and SMARTSCHOOL_LVS.',
+        'SMARTSCHOOL_SKORE, SMARTSCHOOL_PRESENCE, SMARTSCHOOL_LVS and '
+        'SMARTSCHOOL_LVS_WRITE.',
       );
     });
 
@@ -379,9 +380,15 @@ void main() {
   });
 
   group('opt-in switches (#42)', () {
-    test('"Skore-beheer", "Aanwezigheden" (#47) and "Leerlingvolgsysteem" '
-        '(#153) are optional switches, not for logging in', () {
-      expect(Setting.switches, [Setting.skore, Setting.presence, Setting.lvs]);
+    test('"Skore-beheer", "Aanwezigheden" (#47), "Leerlingvolgsysteem" '
+        '(#153) and "Leerlingvolgsysteem: notities schrijven" (#246) are '
+        'optional switches, not for logging in', () {
+      expect(Setting.switches, [
+        Setting.skore,
+        Setting.presence,
+        Setting.lvs,
+        Setting.lvsWrite,
+      ]);
       expect(Setting.skore.formTitle, 'Skore-beheer');
       expect(Setting.skore.envVar, 'SMARTSCHOOL_SKORE');
       expect(Setting.skore.fileKey, 'skore');
@@ -398,6 +405,15 @@ void main() {
       expect(Setting.lvs.envVar, 'SMARTSCHOOL_LVS');
       expect(Setting.lvs.fileKey, 'lvs');
       expect(Setting.lvs.required, isFalse);
+      expect(
+        Setting.lvsWrite.formTitle,
+        'Leerlingvolgsysteem: notities schrijven',
+      );
+      expect(Setting.lvsWrite.envVar, 'SMARTSCHOOL_LVS_WRITE');
+      expect(Setting.lvsWrite.fileKey, 'lvs_write');
+      expect(Setting.lvsWrite.required, isFalse);
+      expect(Setting.lvsWrite.isSwitch, isTrue);
+      expect(Setting.login, isNot(contains(Setting.lvsWrite)));
       expect(Setting.lvs.isSwitch, isTrue);
       expect(Setting.login, isNot(contains(Setting.lvs)));
       expect([

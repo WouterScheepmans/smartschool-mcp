@@ -21,8 +21,11 @@ import '../tools/server_tool.dart';
 // (#153; the library's own are in its doc/lvs-privacy.md,
 // yvanvds/dartschool#159):
 //
-// - Read-only. No LVS write tool, now or later, without an issue that
-//   discusses it. The library sends only its reads, by an allowlist.
+// - Reads, and the writes of a note behind a switch of their own (#246,
+//   `lvs_note_writes.dart`): "Leerlingvolgsysteem: notities schrijven",
+//   offered only with "Leerlingvolgsysteem" on too. No other LVS write
+//   tool without an issue that discusses it. The library sends only its
+//   reads and its writes of one note of one pupil, by two allowlists.
 // - Nothing on disk: no cache folder, no downloads, nothing like the
 //   message text cache. In memory only what one call needs.
 // - Nothing in the log but an error's type and HTTP status
@@ -35,7 +38,8 @@ import '../tools/server_tool.dart';
 // - Errors shown to the user say what to do, not what the answer held
 //   ([lvsToolError]).
 // - Descriptions end with [lvsPrivacyRules].
-// - One pupil per call: no tool reads a whole class's notes or results.
+// - One pupil per call: no tool reads a whole class's notes or results,
+//   nor writes a note for several pupils.
 
 /// What the LVS tools need, as `smartschool_status` names it.
 const lvsRights =

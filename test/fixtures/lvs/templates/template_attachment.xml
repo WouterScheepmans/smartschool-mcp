@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Hand-written for #246, in the shape of templates/template.xml (the
+  library's, yvanvds/dartschool#259): renderCatParamsObject for a category
+  whose attachment field is mandatory, which add_lvs_note cannot fill in,
+  after an optional text field. The fake LVS answers it for
+  Testsubcategorie 900412.
+-->
+<server>
+  <response>
+    <status>ok</status>
+    <actions>
+      <action>
+        <subsystem>lvs_cat</subsystem>
+        <command>renderCatParamsObject</command>
+        <data>
+          <params>
+            <param>
+              <paramID>900602</paramID>
+              <name>Testveld</name>
+              <type>1</type>
+              <default></default>
+              <randomDir>zzzzzzzzzzzzzzzzzzz900602</randomDir>
+              <tooltip></tooltip>
+              <mandatory>0</mandatory>
+            </param>
+            <param>
+              <paramID>900607</paramID>
+              <name>Testveld</name>
+              <type>6</type>
+              <default></default>
+              <randomDir>zzzzzzzzzzzzzzzzzzz900607</randomDir>
+              <tooltip></tooltip>
+              <mandatory>1</mandatory>
+            </param>
+          </params>
+        </data>
+      </action>
+    </actions>
+  </response>
+</server>

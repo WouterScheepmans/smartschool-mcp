@@ -1,13 +1,16 @@
 import '../opt_in.dart';
 import '../session.dart';
 import '../settings.dart';
+import '../tools/add_lvs_note_tool.dart';
 import '../tools/read_lvs_absences_tool.dart';
+import '../tools/read_lvs_note_template_tool.dart';
 import '../tools/read_lvs_notes_tool.dart';
 import '../tools/read_lvs_pupil_tool.dart';
 import '../tools/read_lvs_results_tool.dart';
 import '../tools/read_lvs_support_plan_tool.dart';
 import '../tools/search_lvs_pupils_tool.dart';
 import 'lvs_access.dart';
+import 'lvs_note_writes.dart';
 
 /// The tools of Smartschool's pupil tracking system (LVS,
 /// "leerlingvolgsysteem"), behind the switch "Leerlingvolgsysteem"
@@ -39,4 +42,32 @@ OptInTools lvsOptIn(
     readLvsAbsencesTool(session, now: now),
   ],
   checkAccess: () => checkLvsAccess(session),
+);
+
+/// The tools that write a note in a pupil's file in the LVS, behind the
+/// switch "Leerlingvolgsysteem: notities schrijven" ([Setting.lvsWrite]),
+/// which [state] says is on or off (#246).
+///
+/// Offered only when [lvs], the group of "Leerlingvolgsysteem", is on too
+/// ([OptInTools.requires]): its tools find the pupil and read back what was
+/// written. Off by default: what is written lands in the pupil's file,
+/// where colleagues read it ([lvsWriteCaution]). First the template of a
+/// category, then the write; the edit (#247) and the delete (#248) of a
+/// note join them. [now] gives today, for the day of a note.
+OptInTools lvsWriteOptIn(
+  SmartschoolSession session,
+  SwitchState state, {
+  required OptInTools lvs,
+  DateTime Function() now = DateTime.now,
+}) => OptInTools(
+  setting: Setting.lvsWrite,
+  state: state,
+  rights: lvsWriteRights,
+  caution: lvsWriteCaution,
+  requires: lvs,
+  tools: [
+    readLvsNoteTemplateTool(session),
+    addLvsNoteTool(session, now: now),
+  ],
+  checkAccess: () => checkLvsWriteAccess(session),
 );

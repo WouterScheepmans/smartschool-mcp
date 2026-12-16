@@ -60,12 +60,15 @@ skore: false
 presence: false
 # Optional: true offers the tools of the pupil tracking system (LVS).
 lvs: false
+# Optional: with lvs, true offers the tools that write a note in the LVS.
+lvs_write: false
 ```
 
 `SMARTSCHOOL_DOWNLOAD_DIR`, when set, comes before `download_dir` (see
 [Saving files](#saving-files)), `SMARTSCHOOL_SKORE` before `skore`,
-`SMARTSCHOOL_PRESENCE` before `presence`, and `SMARTSCHOOL_LVS` before
-`lvs` (see [Opt-in tools](#opt-in-tools)).
+`SMARTSCHOOL_PRESENCE` before `presence`, `SMARTSCHOOL_LVS` before `lvs`,
+and `SMARTSCHOOL_LVS_WRITE` before `lvs_write` (see
+[Opt-in tools](#opt-in-tools)).
 
 Pass it explicitly with `--credentials credentials.yml`; the server never
 looks for the file on its own. The project's `.mcp.json` starts the server
@@ -140,7 +143,8 @@ coding agent:
   names (the bug template and both guides say so): it describes what
   happened.
 
-The tools themselves only read, keep nothing on disk and log nothing but an
+The tools themselves read (and, behind a switch of their own, write a note
+the user dictated or approved), keep nothing on disk and log nothing but an
 error's type: see [their privacy](tools/lvs.md#privacy) and
 [their helpers in `lib/src/lvs/`](tools/lvs.md#helpers-and-tests).
 
@@ -179,7 +183,8 @@ open Claude Desktop's config file via *Settings → Developer → Edit Config*
         "SMARTSCHOOL_DOWNLOAD_DIR": "C:\\path\\to\\a\\folder",
         "SMARTSCHOOL_SKORE": "false",
         "SMARTSCHOOL_PRESENCE": "false",
-        "SMARTSCHOOL_LVS": "false"
+        "SMARTSCHOOL_LVS": "false",
+        "SMARTSCHOOL_LVS_WRITE": "false"
       }
     }
   }
@@ -194,9 +199,10 @@ Base32 (such as the app's 6-digit code) is reported without sending the
 password. When Smartschool asks for a 2FA code and the key is empty, the
 server says that the account uses 2FA and that the key must be filled in.
 `SMARTSCHOOL_DOWNLOAD_DIR` is optional (see [Saving files](#saving-files)),
-and so are `SMARTSCHOOL_SKORE`, `SMARTSCHOOL_PRESENCE` and
-`SMARTSCHOOL_LVS`, which offer the Skore tools, the presence tools and the
-tools of the pupil tracking system when `true` (see
+and so are `SMARTSCHOOL_SKORE`, `SMARTSCHOOL_PRESENCE`, `SMARTSCHOOL_LVS`
+and `SMARTSCHOOL_LVS_WRITE`, which offer the Skore tools, the presence
+tools, the tools of the pupil tracking system and, with `SMARTSCHOOL_LVS`,
+those that write a note in it when `true` (see
 [Opt-in tools](#opt-in-tools)). Restart Claude Desktop after editing the
 file. The server's stderr ends up in Claude Desktop's MCP log
 (`%APPDATA%\Claude\logs\mcp-server-smartschool.log`).
@@ -310,12 +316,17 @@ to let an AI assistant read it, such as the tools of the
 They sit behind an opt-in switch, a setting that is off by default
 (`Setting.isSwitch` in `lib/src/settings.dart`): "Skore-beheer"
 (`SMARTSCHOOL_SKORE`, `skore` in a credentials file), "Aanwezigheden"
-(`SMARTSCHOOL_PRESENCE`, `presence`) and "Leerlingvolgsysteem"
-(`SMARTSCHOOL_LVS`, `lvs`). Each switch turns on its own group. The server
-only offers the group's tools when its switch is on (`OptInTools` in
-`lib/src/opt_in.dart`), so accounts without the rights never see tools they
-cannot use, no one gets the LVS tools without choosing them, and those tools
-take up no context in their conversations. The switches are read once, at
+(`SMARTSCHOOL_PRESENCE`, `presence`), "Leerlingvolgsysteem"
+(`SMARTSCHOOL_LVS`, `lvs`) and "Leerlingvolgsysteem: notities schrijven"
+(`SMARTSCHOOL_LVS_WRITE`, `lvs_write`, #246). Each switch turns on its own
+group. The server only offers the group's tools when its switch is on
+(`OptInTools` in `lib/src/opt_in.dart`), so accounts without the rights never
+see tools they cannot use, no one gets the LVS tools without choosing them,
+and those tools take up no context in their conversations. A group can need
+another group's switch on too (`OptInTools.requires`): the tools that write a
+note in the LVS are offered only with "Leerlingvolgsysteem" on as well, as
+writing in a pupil's file is another choice than reading it, and they work
+with its tools. The switches are read once, at
 startup (`Switches.read`): the environment variable when it is set and not
 empty, else the credentials file's key. `true`, `1`, `yes`, `on`, `ja` and
 `aan` (any case) turn a switch on; empty, `false`, `0`, `no`, `off`, `nee`
@@ -332,9 +343,15 @@ the presences, `getConfig`, where access means that the account may record
 presences for at least one class; for the LVS, the library's `checkAccess`,
 the root of its class tree, which holds no pupil: access means that the LVS
 answers it, as the library does not tell how many classes it lists,
-yvanvds/dartschool#184). When the switch is off, the line of a switch for
-sensitive data adds what turning it on means (`OptInTools.caution`: for the
-LVS, with a link to the guide's privacy section). An answer that cannot tell
+yvanvds/dartschool#184; for writing a note in the LVS,
+`getCategoryRights`, the note categories with the account's write rights,
+which hold no pupil: access means at least one category the account may
+write in for a class, and the line gives counts only). When the switch is
+off, the line of a switch for sensitive data adds what turning it on means
+(`OptInTools.caution`: for the LVS, with a link to the guide's privacy
+section). For a group that needs another switch on too, the line says so:
+off, how to turn both on; on while the other is off, that its tools are not
+offered and why, without checking access. An answer that cannot tell
 (for Skore, one the server could not use) is reported as access that could
 not be checked. Registering the tools only once access is detected
 (`notifications/tools/list_changed`) was not chosen: the server logs in at
@@ -344,10 +361,13 @@ conversation, and it would cost Skore requests at every start.
 To add a group: a `Setting` with `isSwitch: true` (a `boolean` field with
 the default `false` in the manifest's `user_config`, its variable in
 `mcp_config.env`, a hint in the installer's `settingHints`, and a row in both
-colleague guides), an `OptInTools` with its tools, rights and access check
-(and, for sensitive data, its caution), the group in the entry point's
-`optIns`, and a page of its own under `docs/tools/`, linked from the
-README's overview with its switch.
+colleague guides and the Linux guide), an `OptInTools` with its tools, rights
+and access check (and, for sensitive data, its caution; for a group that
+needs another switch on too, `requires`), the group in the entry point's
+`optIns`, and a page of its own under `docs/tools/` (or a part of the page of
+the group it needs), linked from the README's overview with its switch. The
+manifest's tool descriptions start with `Alleen met <switch> aan: `, or for
+a group that needs another switch `Alleen met <other> en "<switch>" aan: `.
 
 ## Message folders
 

@@ -23,7 +23,11 @@ import 'package:xml/xml.dart';
 // dispatchers, answered with JSON as text, as the LVS does. The absences of
 // #157 are a form POST answered with JSON, and a pupil the fake has none of
 // with HTTP 500 and Smartschool's error page, as the LVS answered a made-up
-// pupil.
+// pupil. The writes of a note of #246 come with two reads: the school's
+// note categories with the account's write rights, JSON as text from a JSON
+// dispatcher, and a category's template, a command of the XML dispatcher;
+// the save of a note is a command of the XML dispatcher too, the one write
+// the fake takes ([FakeLvsRead.saveNote]).
 
 /// The folder of the fixtures the fake answers with.
 const fakeLvsFixtures = 'test/fixtures/lvs';
@@ -131,6 +135,21 @@ enum FakeLvsRead {
   /// A pupil's absences (`getAbsences`, #157): `POST /LVS/Pupilpresences`
   /// with `pupilID` and `groupID`.
   absences,
+
+  /// The school's note categories with the account's write rights
+  /// (`getCategoryRights`, #246): `POST /?module=LVS&file=`
+  /// `jqDispatcher_settings&function=getCategories`, with no form fields.
+  categoryRights,
+
+  /// The template of a note category (`getNoteTemplate`, #246): the XML
+  /// dispatcher with the one command `lvs_cats/getCatParams` and its
+  /// `catID`.
+  noteTemplate,
+
+  /// Not a read: the save of a new note (`addNote`, #246), the one write
+  /// the fake takes: the XML dispatcher with the one command
+  /// `lvs_pupils/savePupilNotes` and all of its params.
+  saveNote,
 }
 
 /// The fixtures of a pupil's support plan in one period (#156): the plan
@@ -367,6 +386,45 @@ class FakeLvs {
     fakeLvsJan.pupilId: 'absences/none.json',
   };
 
+  /// The fixture of the school's note categories with the account's write
+  /// rights (#246), in `test/fixtures/lvs/categories/`: a copy of the
+  /// library's, with 900404 named Testsectie. At the top: Testcategorie
+  /// 900401 (no write right; its sub-categories Testsubcategorie 900411,
+  /// for classes 900101 and 900102, and 900412, for 900102), Testcategorie
+  /// 900402 (a heading, no write right; its sub-category 900421, no write
+  /// right), Testcategorie 900403 (deleted, with the write right for
+  /// 900101) and Testsectie 900404 (hidden, with the write right for
+  /// 900101).
+  String categoryRights = 'categories/categories.json';
+
+  /// The fixture of the template of each note category, by category id
+  /// (#246): every type of field in 900411, a mandatory attachment field in
+  /// 900412. Any other category has no fields
+  /// (`templates/template_empty.xml`), as the LVS answers a top category
+  /// with sub-categories, and as the library reads an unknown one.
+  final Map<int, String> noteTemplates = {
+    900411: 'templates/template.xml',
+    900412: 'templates/template_attachment.xml',
+  };
+
+  /// Whether the fake confirms a save of a note: when false, it answers
+  /// with a `check` of 0, an answer that does not confirm it.
+  bool confirmsSaves = true;
+
+  /// When set, a save of a note fails with it after the fake got it:
+  /// thrown by the HTTP adapter, as a connection that breaks before the
+  /// answer would.
+  Object? saveFailure;
+
+  /// The note id the fake gives the next note it saves.
+  int nextNoteId = 900321;
+
+  /// The params of each save of a note the fake got (#246), in order.
+  List<Map<String, String>> get savedNotes => [
+    for (final r in requests)
+      if (r.read == FakeLvsRead.saveNote) r.command!.params,
+  ];
+
   /// Whether the fake keeps the evaluations of the `courseIds` and
   /// `periodIds` asked for, as the results app expects; when false, it
   /// sends all of them, as the LVS might (not captured,
@@ -423,6 +481,9 @@ class FakeLvs {
     ));
     if (failure case final failure?) throw failure;
     if (read == null) return _html(_errorPage, status: 500);
+    if (saveFailure case final failure? when read == FakeLvsRead.saveNote) {
+      throw failure;
+    }
     if (refusal case final refusal? when refusedReads?.contains(read) ?? true) {
       return _refuse(refusal, options);
     }
@@ -458,6 +519,14 @@ class FakeLvs {
         ).sketch,
       ),
       FakeLvsRead.absences => _absences(form['pupilID'], form['groupID']),
+      FakeLvsRead.categoryRights => _dispatcherJson(categoryRights),
+      FakeLvsRead.noteTemplate => _xml(
+        _read(
+          noteTemplates[int.parse(command!.params['catID']!)] ??
+              'templates/template_empty.xml',
+        ),
+      ),
+      FakeLvsRead.saveNote => _saveNote(command!.params),
     };
   }
 
@@ -563,6 +632,29 @@ class FakeLvs {
         'filterData',
       },
     ),
+    // The template of a category, and the save of a new note (#246).
+    ('lvs_cats', 'getCatParams'): (FakeLvsRead.noteTemplate, {'catID'}),
+    ('lvs_pupils', 'savePupilNotes'): (
+      FakeLvsRead.saveNote,
+      {
+        'groupID',
+        'fixedData',
+        'variableData',
+        'itemID',
+        'userID',
+        'catID',
+        'private',
+        'filesToDelete',
+        'createDate',
+        'toolbarSide',
+        'bulkEdit',
+        'bulkPupils',
+        'gotoAfterItemSave',
+        'refreshPupilNotes',
+        'filesToCopy',
+        'referenceId',
+      },
+    ),
   };
 
   /// The command of the dispatcher's `command` form field [xml]: a
@@ -659,6 +751,9 @@ class FakeLvs {
               'exportID',
             }) =>
           FakeLvsRead.profileSketch,
+        // The note categories with the write rights (#246): no form fields.
+        ('jqDispatcher_settings', 'getCategories') when form.isEmpty =>
+          FakeLvsRead.categoryRights,
         _ => null,
       };
     }
@@ -772,6 +867,35 @@ class FakeLvs {
       return _xml(_read(fixture));
     }
     return _xml(_withIds(_read('notes/all_notes_empty.xml'), pupilId: pupilId));
+  }
+
+  /// The answer to the save of a new note (#246) with [params]: the note,
+  /// with the next note id ([nextNoteId]), of the pupil, class and category
+  /// of the save, confirmed unless [confirmsSaves] is off.
+  ResponseBody _saveNote(Map<String, String> params) {
+    final noteId = nextNoteId++;
+    final pupilId = params['userID']!;
+    final classId = params['groupID']!;
+    final saved = _read('notewrites/saved.xml')
+        .replaceFirst(
+          '<check>1</check>',
+          '<check>${confirmsSaves ? 1 : 0}</check>',
+        )
+        .replaceFirst('<userID>900001</userID>', '<userID>$pupilId</userID>')
+        .replaceFirst('<itemID>900321</itemID>', '<itemID>$noteId</itemID>')
+        .replaceFirst(
+          '<groupID>900101</groupID>',
+          '<groupID>$classId</groupID>',
+        )
+        .replaceFirst(
+          '<pupilID>900001</pupilID>',
+          '<pupilID>$pupilId</pupilID>',
+        )
+        .replaceFirst(
+          '<catID>900401</catID>',
+          '<catID>${params['catID']}</catID>',
+        );
+    return _xml(saved);
   }
 
   /// [xml], an answer of the dispatcher, with [pupilId] as its pupil (the

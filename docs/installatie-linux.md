@@ -67,6 +67,7 @@ je instellingen als omgevingsvariabelen:
 | `SMARTSCHOOL_SKORE` | Niet verplicht: `true` voor [Skore-beheer](installatie.md#skore-beheer), met de rechten ervoor. |
 | `SMARTSCHOOL_PRESENCE` | Niet verplicht: `true` voor [Aanwezigheden](installatie.md#aanwezigheden), met de rechten ervoor. |
 | `SMARTSCHOOL_LVS` | Niet verplicht: `true` voor het [Leerlingvolgsysteem](installatie.md#leerlingvolgsysteem), als jij en je school dat willen. |
+| `SMARTSCHOOL_LVS_WRITE` | Niet verplicht: `true` om [notities te schrijven in het leerlingvolgsysteem](installatie.md#leerlingvolgsysteem-notities-schrijven), samen met `SMARTSCHOOL_LVS`, als jij en je school dat willen. |
 
 **Claude Code:** voeg de server toe met `claude mcp add` (vervang de
 waarden door je eigen gegevens; laat `SMARTSCHOOL_MFA` weg zonder 2FA):

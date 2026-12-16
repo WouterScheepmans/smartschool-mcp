@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A copy of the library's templates/template_empty.xml (yvanvds/dartschool
+  #259), for #246: renderCatParamsObject for a category without fields, as
+  seen live for a top category with sub-categories; written without white
+  space between the elements. The fake LVS answers it for every category it
+  has no template of, as the library reads an unknown category: empty.
+-->
+<server><response><status>ok</status><actions><action><subsystem>lvs_cat</subsystem><command>renderCatParamsObject</command><data><params /></data></action></actions></response></server>
